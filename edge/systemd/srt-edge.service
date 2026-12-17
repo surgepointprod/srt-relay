@@ -1,0 +1,23 @@
+[Unit]
+Description=SRT edge agent (camera sender / trailer receiver)
+Wants=network-online.target
+After=network-online.target srt-edge-routing.service
+
+[Service]
+Type=simple
+User=srt-edge
+Group=srt-edge
+SupplementaryGroups=video audio
+ExecStart=/usr/local/bin/srt-edge -config /etc/srt-edge/config.json
+Restart=always
+RestartSec=1
+RuntimeDirectory=srt-edge
+Nice=-10
+IOSchedulingClass=realtime
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=20
+AmbientCapabilities=CAP_SYS_NICE
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

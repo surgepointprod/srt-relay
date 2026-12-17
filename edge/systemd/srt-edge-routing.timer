@@ -1,0 +1,10 @@
+[Unit]
+Description=Re-apply SRT multi-WAN policy routing (DHCP address changes on Starlink / 5G)
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+Unit=srt-edge-routing-refresh.service
+
+[Install]
+WantedBy=timers.target

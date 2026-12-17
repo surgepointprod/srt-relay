@@ -1,0 +1,9 @@
+# HTTPS (automatic Let's Encrypt when RELAY_DOMAIN is a real hostname pointing at the Elastic IP)
+# in front of the relay dashboard/API. WebSocket (/api/ws) is proxied transparently.
+{$RELAY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		flush_interval -1
+	}
+}

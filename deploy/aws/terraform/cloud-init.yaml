@@ -1,0 +1,24 @@
+#cloud-config
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+  - git
+write_files:
+  - path: /etc/sysctl.d/90-srt.conf
+    content: |
+      # Large UDP socket buffers for SRT (libsrt asks for up to SRTO_RCVBUF/SNDBUF).
+      net.core.rmem_max = 33554432
+      net.core.wmem_max = 33554432
+      net.core.rmem_default = 4194304
+      net.core.wmem_default = 4194304
+      net.core.netdev_max_backlog = 10000
+runcmd:
+  - sysctl --system
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker ubuntu
+  - mkdir -p /opt/srt-relay
+%{ if repo_url != "" ~}
+  - git clone '${repo_url}' /opt/srt-relay || true
+%{ endif ~}
+  - chown -R ubuntu:ubuntu /opt/srt-relay

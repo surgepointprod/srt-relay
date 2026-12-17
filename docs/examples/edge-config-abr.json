@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "latency_ms": 200,
+  "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+  "oheadbw_pct": 25,
+  "abr": {
+    "enabled": true,
+    "min_kbps": 2000,
+    "max_kbps": 8000
+  },
+  "preset": "custom",
+  "profile": "ultra_low_latency",
+  "multi_wan": "single"
+}

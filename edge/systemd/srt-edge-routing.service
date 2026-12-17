@@ -1,0 +1,13 @@
+[Unit]
+Description=Policy routing per WAN for SRT multi-WAN
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/srt-edge-routing up
+ExecStop=/usr/local/sbin/srt-edge-routing down
+
+[Install]
+WantedBy=multi-user.target

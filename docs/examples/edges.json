@@ -1,0 +1,403 @@
+[
+  {
+    "id": "cam-a-edge",
+    "name": "Camera A",
+    "role": "sender",
+    "stream": "cam-a",
+    "input_mode": "zcam",
+    "version": "0.1.0",
+    "hostname": "grok-bot-vm-475676547",
+    "uptime_s": 21,
+    "cpu_pct": 30,
+    "mem_pct": 26.3,
+    "srt": {
+      "wan_links": 1,
+      "connected": true,
+      "state": "connected",
+      "relay": "127.0.0.1:19100",
+      "latency_ms": 120,
+      "fec": "fec,arq:always,cols:8,layout:staircase,rows:4",
+      "encrypted": true,
+      "reconnects": 0,
+      "sample": {
+        "t": 1797490051296,
+        "sending": true,
+        "rtt_ms": 41.485,
+        "rtt_var_ms": 20.411065989065836,
+        "bitrate_mbps": 6.18483361134779,
+        "est_bw_mbps": 677.484,
+        "loss_pct": 13.26530612244898,
+        "lost_pkts": 52,
+        "retrans_pkts": 30,
+        "naks": 24,
+        "drop_pkts": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "fec_extra": 146,
+        "buffer_ms": 29,
+        "buffer_bytes": 23253,
+        "buffer_pkts": 17,
+        "flight_pkts": 24,
+        "latency_ms": 120,
+        "packets": 392,
+        "undecrypt": 0
+      },
+      "totals": {
+        "packets": 10311,
+        "bytes": 14033796,
+        "lost": 462,
+        "retrans": 360,
+        "naks": 260,
+        "dropped": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "undecrypt": 0
+      },
+      "connected_at": 1797490031390
+    },
+    "zcam": {
+      "host": "127.0.0.1:18081",
+      "reachable": true,
+      "model": "e2",
+      "firmware": "0.98-mock",
+      "serial": "MOCK0000001",
+      "bitrate_kbps": 1500,
+      "resolution": "1280x720p30",
+      "codec": "h264",
+      "last_set_kbps": 1500,
+      "last_set_at": 1797490038298,
+      "set_count": 4
+    },
+    "encoder": {
+      "running": true,
+      "mode": "zcam",
+      "codec": "copy",
+      "restarts": 0,
+      "input_mbps": 4.16
+    },
+    "abr": {
+      "enabled": true,
+      "current_kbps": 1500,
+      "min_kbps": 1500,
+      "max_kbps": 6000,
+      "state": "at_min",
+      "last_reason": "loss 13.3%",
+      "baseline_rtt_ms": 41.2,
+      "steps_down": 3,
+      "steps_up": 0
+    },
+    "tailscale": {
+      "installed": false
+    },
+    "config": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 1500,
+        "max_kbps": 6000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "single"
+    },
+    "last_seen": 1797490052298,
+    "age_s": 0.492,
+    "online": true,
+    "remote": "127.0.0.1:35946",
+    "desired": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 1500,
+        "max_kbps": 6000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "single"
+    },
+    "pending": false
+  },
+  {
+    "id": "cam-mw-edge",
+    "name": "Camera MW",
+    "role": "sender",
+    "stream": "cam-mw",
+    "input_mode": "sdi",
+    "version": "0.1.0",
+    "hostname": "grok-bot-vm-475676547",
+    "uptime_s": 21,
+    "cpu_pct": 30.1,
+    "mem_pct": 26.3,
+    "srt": {
+      "group": "broadcast",
+      "members": [
+        {
+          "id": 711908960,
+          "iface": "starlink",
+          "local": "127.0.0.1:56897",
+          "peer": "127.0.0.1:19000",
+          "state": "running",
+          "weight": 2,
+          "sample": {
+            "t": 1797490051280,
+            "sending": true,
+            "rtt_ms": 0.035,
+            "rtt_var_ms": 0,
+            "bitrate_mbps": 3.4274844812119407,
+            "est_bw_mbps": 3163.128,
+            "loss_pct": 0,
+            "lost_pkts": 0,
+            "retrans_pkts": 0,
+            "naks": 0,
+            "drop_pkts": 0,
+            "fec_recovered": 0,
+            "fec_uncovered": 0,
+            "fec_extra": 0,
+            "buffer_ms": 1,
+            "buffer_bytes": 1360,
+            "buffer_pkts": 1,
+            "flight_pkts": 0,
+            "latency_ms": 120,
+            "packets": 315,
+            "undecrypt": 0
+          }
+        },
+        {
+          "id": 711908959,
+          "iface": "5g",
+          "local": "127.0.0.2:39843",
+          "peer": "127.0.0.1:19000",
+          "state": "running",
+          "weight": 1,
+          "sample": {
+            "t": 1797490051280,
+            "sending": true,
+            "rtt_ms": 0.037,
+            "rtt_var_ms": 0,
+            "bitrate_mbps": 3.4274844812119407,
+            "est_bw_mbps": 3082.08,
+            "loss_pct": 0,
+            "lost_pkts": 0,
+            "retrans_pkts": 0,
+            "naks": 0,
+            "drop_pkts": 0,
+            "fec_recovered": 0,
+            "fec_uncovered": 0,
+            "fec_extra": 0,
+            "buffer_ms": 1,
+            "buffer_bytes": 1360,
+            "buffer_pkts": 1,
+            "flight_pkts": 0,
+            "latency_ms": 120,
+            "packets": 315,
+            "undecrypt": 0
+          }
+        }
+      ],
+      "wan_links": 2,
+      "connected": true,
+      "state": "connected",
+      "relay": "127.0.0.1:19000",
+      "latency_ms": 120,
+      "fec": "",
+      "encrypted": false,
+      "reconnects": 0,
+      "sample": {
+        "t": 1797490051280,
+        "sending": true,
+        "rtt_ms": 0.035,
+        "rtt_var_ms": 0.06689962630687858,
+        "bitrate_mbps": 3.4274844812119407,
+        "est_bw_mbps": 6245.2080000000005,
+        "loss_pct": 0,
+        "lost_pkts": 0,
+        "retrans_pkts": 0,
+        "naks": 0,
+        "drop_pkts": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "fec_extra": 0,
+        "buffer_ms": 1,
+        "buffer_bytes": 1360,
+        "buffer_pkts": 1,
+        "flight_pkts": 0,
+        "latency_ms": 120,
+        "packets": 315,
+        "undecrypt": 0
+      },
+      "totals": {
+        "packets": 6525,
+        "bytes": 8874000,
+        "lost": 0,
+        "retrans": 0,
+        "naks": 0,
+        "dropped": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "undecrypt": 0
+      },
+      "connected_at": 1797490031289
+    },
+    "encoder": {
+      "running": true,
+      "mode": "sdi",
+      "codec": "h264/none",
+      "bitrate_kbps": 3000,
+      "restarts": 0,
+      "input_mbps": 3.32
+    },
+    "abr": {
+      "enabled": false,
+      "current_kbps": 3000,
+      "min_kbps": 1500,
+      "max_kbps": 3000,
+      "state": "disabled",
+      "last_reason": "",
+      "baseline_rtt_ms": 0,
+      "steps_down": 0,
+      "steps_up": 0
+    },
+    "tailscale": {
+      "installed": false
+    },
+    "config": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": false,
+        "min_kbps": 0,
+        "max_kbps": 3000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "broadcast"
+    },
+    "last_seen": 1797490052281,
+    "age_s": 0.508,
+    "online": true,
+    "remote": "127.0.0.1:35918",
+    "desired": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": false,
+        "min_kbps": 0,
+        "max_kbps": 3000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "broadcast"
+    },
+    "pending": false
+  },
+  {
+    "id": "trailer-rx1",
+    "name": "Trailer decoder",
+    "role": "receiver",
+    "stream": "cam-a",
+    "output_mode": "udp",
+    "version": "0.1.0",
+    "hostname": "grok-bot-vm-475676547",
+    "uptime_s": 21,
+    "cpu_pct": 29.8,
+    "mem_pct": 26.3,
+    "srt": {
+      "wan_links": 1,
+      "connected": true,
+      "state": "connected",
+      "relay": "127.0.0.1:19000",
+      "latency_ms": 120,
+      "fec": "",
+      "encrypted": true,
+      "reconnects": 0,
+      "sample": {
+        "t": 1797490051290,
+        "sending": false,
+        "rtt_ms": 0.034,
+        "rtt_var_ms": 0.14755300742445068,
+        "bitrate_mbps": 4.2541140329122635,
+        "est_bw_mbps": 913.716,
+        "loss_pct": 0,
+        "lost_pkts": 0,
+        "retrans_pkts": 0,
+        "naks": 0,
+        "drop_pkts": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "fec_extra": 0,
+        "buffer_ms": 128,
+        "buffer_bytes": 83815,
+        "buffer_pkts": 64,
+        "flight_pkts": 0,
+        "latency_ms": 120,
+        "packets": 391,
+        "undecrypt": 0
+      },
+      "totals": {
+        "packets": 7181,
+        "bytes": 9766160,
+        "lost": 0,
+        "retrans": 0,
+        "naks": 0,
+        "dropped": 0,
+        "fec_recovered": 0,
+        "fec_uncovered": 0,
+        "undecrypt": 0
+      },
+      "connected_at": 1797490031321
+    },
+    "encoder": {
+      "running": true,
+      "mode": "udp 127.0.0.1:20009",
+      "codec": "pass-through",
+      "restarts": 0,
+      "input_mbps": 0
+    },
+    "tailscale": {
+      "installed": false
+    },
+    "config": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": false,
+        "min_kbps": 3000,
+        "max_kbps": 10000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "single"
+    },
+    "last_seen": 1797490052291,
+    "age_s": 0.498,
+    "online": true,
+    "remote": "127.0.0.1:35930",
+    "desired": {
+      "version": 1,
+      "latency_ms": 120,
+      "fec": "",
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": false,
+        "min_kbps": 3000,
+        "max_kbps": 10000
+      },
+      "preset": "ultra_low_latency",
+      "profile": "ultra_low_latency",
+      "multi_wan": "single"
+    },
+    "pending": false
+  }
+]

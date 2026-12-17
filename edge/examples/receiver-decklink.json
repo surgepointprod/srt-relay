@@ -1,0 +1,21 @@
+{
+  "id": "trailer-rx2",
+  "name": "Trailer SDI out",
+  "role": "receiver",
+  "stream": "cam-a",
+  "passphrase": "<stream passphrase>",
+  "relay": {
+    "host": "relay.example.com",
+    "srt_port": 9000,
+    "api": "https://relay.example.com",
+    "token": "<RELAY_EDGE_TOKEN>"
+  },
+  "srt": {
+    "profile": "ultra_low_latency",
+    "latency_ms": 120
+  },
+  "output": {
+    "mode": "decklink",
+    "decklink": "DeckLink Mini Monitor 4K"
+  }
+}

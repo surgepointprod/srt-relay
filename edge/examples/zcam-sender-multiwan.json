@@ -1,0 +1,41 @@
+{
+  "id": "cam-a-edge",
+  "name": "Camera A",
+  "role": "sender",
+  "stream": "cam-a",
+  "passphrase": "<stream passphrase>",
+  "relay": {
+    "host": "relay.example.com",
+    "srt_port": 9000,
+    "api": "https://relay.example.com",
+    "token": "<RELAY_EDGE_TOKEN>"
+  },
+  "srt": {
+    "profile": "ultra_low_latency"
+  },
+  "input": {
+    "mode": "zcam",
+    "zcam": {
+      "host": "192.168.1.100"
+    }
+  },
+  "abr": {
+    "enabled": true,
+    "min_kbps": 3000,
+    "max_kbps": 10000,
+    "start_kbps": 8000
+  },
+  "wan": {
+    "mode": "broadcast",
+    "links": [
+      {
+        "iface": "eth1",
+        "weight": 10
+      },
+      {
+        "iface": "wwan0",
+        "weight": 5
+      }
+    ]
+  }
+}

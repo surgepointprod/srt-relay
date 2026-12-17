@@ -1,0 +1,13 @@
+build/
+data/
+tests/e2e/.bin/
+tests/e2e/results/
+deploy/aws/.env
+deploy/aws/terraform/.terraform/
+deploy/aws/terraform/*.tfstate*
+deploy/aws/terraform/terraform.tfvars
+*.ts
+!web/**/*.ts
+auto.crt
+auto.key
+__pycache__/

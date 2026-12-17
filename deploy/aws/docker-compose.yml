@@ -1,0 +1,51 @@
+# Production stack on the EC2 host. Run from deploy/aws/:
+#   cp .env.example .env && edit .env && docker compose up -d --build
+#   docker compose --profile srtla up -d --build     # also start the SRTLA receiver
+# Host networking: SRT is UDP and uses one port per stream for fixed-port devices, so the relay binds
+# directly on the host (no NAT/userland proxy in the media path, lowest latency).
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/aws/Dockerfile
+    image: srt-relay:latest
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RELAY_HTTP: 127.0.0.1:8080
+      RELAY_SRT_PORT: ${RELAY_SRT_PORT:-9000}
+      RELAY_DATA: /data
+      RELAY_WEB: /srv/web
+    volumes:
+      - relay-data:/data
+    ulimits:
+      nofile: 65536
+
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [relay]
+
+  srtla-rec:
+    profiles: [srtla]
+    build:
+      context: .
+      dockerfile: srtla.Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    # srtla_rec <srtla_listen_port> <srt_host> <srt_port>
+    command: ["${RELAY_SRTLA_PORT:-5000}", "127.0.0.1", "${RELAY_SRT_PORT:-9000}"]
+    depends_on: [relay]
+
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:

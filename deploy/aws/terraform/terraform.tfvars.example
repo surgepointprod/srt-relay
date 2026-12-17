@@ -1,0 +1,5 @@
+region        = "us-east-1"
+instance_type = "c7i.large"
+key_name      = "andrew-laptop"
+ssh_cidrs     = ["203.0.113.10/32"]
+srtla_port    = 5000

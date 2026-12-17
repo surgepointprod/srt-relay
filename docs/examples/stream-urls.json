@@ -1,0 +1,59 @@
+[
+  {
+    "device": "Kiloview E3",
+    "role": "publish",
+    "url": "srt://relay.example.com:19000?latency=120&mode=caller&passphrase=correct-horse-42&streamid=%23%21%3A%3Ar%3Dcam-a%2Cm%3Dpublish",
+    "fields": {
+      "Address": "relay.example.com",
+      "Key length": "AES-128",
+      "Latency (ms)": "120",
+      "Mode": "Caller",
+      "Passphrase": "correct-horse-42",
+      "Port": "19000",
+      "Stream ID": "#!::r=cam-a,m=publish"
+    }
+  },
+  {
+    "device": "Kiloview D300",
+    "role": "request",
+    "url": "srt://relay.example.com:19000?latency=120&mode=caller&passphrase=correct-horse-42&streamid=%23%21%3A%3Ar%3Dcam-a%2Cm%3Drequest%2Cu%3Dd300",
+    "fields": {
+      "Address": "relay.example.com",
+      "Key length": "AES-128",
+      "Latency (ms)": "120",
+      "Mode": "Caller",
+      "Passphrase": "correct-horse-42",
+      "Port": "19000",
+      "Stream ID": "#!::r=cam-a,m=request,u=d300"
+    }
+  },
+  {
+    "device": "Edge Agent",
+    "role": "publish",
+    "url": "srt://relay.example.com:19000?latency=120&mode=caller&passphrase=correct-horse-42&streamid=%23%21%3A%3Ar%3Dcam-a%2Cm%3Dpublish%2Cu%3Dedge",
+    "fields": {
+      "Address": "relay.example.com",
+      "Key length": "AES-128",
+      "Latency (ms)": "120",
+      "Mode": "Caller",
+      "Passphrase": "correct-horse-42",
+      "Port": "19000",
+      "Stream ID": "#!::r=cam-a,m=publish,u=edge"
+    },
+    "snippet": "{\n  \"abr\": {\n    \"enabled\": true,\n    \"max_kbps\": 10000,\n    \"min_kbps\": 3000\n  },\n  \"id\": \"cam-a-cam\",\n  \"input\": {\n    \"mode\": \"zcam\",\n    \"zcam\": {\n      \"host\": \"192.168.1.50\"\n    }\n  },\n  \"passphrase\": \"correct-horse-42\",\n  \"relay\": {\n    \"api\": \"https://relay.example.com\",\n    \"host\": \"relay.example.com\",\n    \"srt_port\": 19000,\n    \"token\": \"\\u003cEDGE_TOKEN\\u003e\"\n  },\n  \"role\": \"sender\",\n  \"srt\": {\n    \"fec\": \"fec,cols:8,rows:4,layout:staircase,arq:always\",\n    \"latency_ms\": 120,\n    \"oheadbw_pct\": 25,\n    \"profile\": \"ultra_low_latency\"\n  },\n  \"stream\": \"cam-a\",\n  \"wan\": {\n    \"links\": [],\n    \"mode\": \"single\"\n  }\n}"
+  },
+  {
+    "device": "ffmpeg / VLC",
+    "role": "request",
+    "url": "srt://relay.example.com:19000?latency=120&mode=caller&passphrase=correct-horse-42&streamid=%23%21%3A%3Ar%3Dcam-a%2Cm%3Drequest%2Cu%3Dmonitor",
+    "fields": {
+      "Address": "relay.example.com",
+      "Key length": "AES-128",
+      "Latency (ms)": "120",
+      "Mode": "Caller",
+      "Passphrase": "correct-horse-42",
+      "Port": "19000",
+      "Stream ID": "#!::r=cam-a,m=request,u=monitor"
+    }
+  }
+]

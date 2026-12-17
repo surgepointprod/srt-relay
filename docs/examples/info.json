@@ -1,0 +1,75 @@
+{
+  "auth_enabled": true,
+  "default_profile": "ultra_low_latency",
+  "presets": [
+    {
+      "id": "ultra_low_latency",
+      "name": "Ultra-Low Latency",
+      "latency_ms": 120,
+      "fec": "fec,cols:8,rows:4,layout:staircase,arq:always",
+      "fec_overhead_pct": 37.5,
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 3000,
+        "max_kbps": 10000
+      },
+      "multi_wan": "broadcast"
+    },
+    {
+      "id": "balanced",
+      "name": "Balanced",
+      "latency_ms": 500,
+      "fec": "",
+      "fec_overhead_pct": 0,
+      "oheadbw_pct": 25,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 4000,
+        "max_kbps": 12000
+      },
+      "multi_wan": "broadcast"
+    },
+    {
+      "id": "high_resilience",
+      "name": "High-Resilience",
+      "latency_ms": 1500,
+      "fec": "fec,cols:10,rows:10,layout:staircase,arq:onreq",
+      "fec_overhead_pct": 20,
+      "oheadbw_pct": 50,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 2500,
+        "max_kbps": 8000
+      },
+      "multi_wan": "broadcast"
+    },
+    {
+      "id": "starlink_emergency",
+      "name": "Starlink Emergency",
+      "latency_ms": 2500,
+      "fec": "fec,cols:5,rows:5,layout:staircase,arq:onreq",
+      "fec_overhead_pct": 40,
+      "oheadbw_pct": 100,
+      "abr": {
+        "enabled": true,
+        "min_kbps": 1200,
+        "max_kbps": 4000
+      },
+      "multi_wan": "broadcast"
+    }
+  ],
+  "public_host": "relay.example.com",
+  "relay_latency_ms": 80,
+  "socket_groups": true,
+  "srt_port": 19000,
+  "srt_version": "1.5.7",
+  "srtla_port": 0,
+  "thresholds": {
+    "burst_loss_pct": 3,
+    "high_jitter_ms": 20,
+    "high_rtt_ms": 150,
+    "rtt_spike_ms": 60,
+    "sustained_loss_pct": 1
+  }
+}

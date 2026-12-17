@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh SRT multi-WAN policy routing
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/srt-edge-routing up
