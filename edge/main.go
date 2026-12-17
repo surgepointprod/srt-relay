@@ -87,7 +87,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	a := &Agent{cfg: cfg, start: time.Now(), httpc: &http.Client{Timeout: 3 * time.Second}}
-	a.applied = cfg.Tunable(0)
+	a.applied = normalizeBroadcastFEC(cfg.Tunable(0))
 	a.tr = NewTransport(cfg, links, LinkParams{LatencyMs: cfg.SRT.LatencyMs, FEC: cfg.SRT.FEC, OheadBWPct: cfg.SRT.OheadBWPct, WANMode: cfg.WAN.Mode})
 	if cfg.WAN.Mode == "srtla" {
 		s, err := StartSRTLA(ctx, cfg, links)
@@ -337,6 +337,7 @@ func (a *Agent) apply(ctx context.Context, c control.EdgeConfig) {
 	a.mu.Lock()
 	a.applied = c
 	a.applied.MultiWAN = np.WANMode
+	a.applied = normalizeBroadcastFEC(a.applied)
 	a.mu.Unlock()
 }
 
@@ -475,4 +476,13 @@ func tailscale() *control.TailscaleStatus {
 		st.BackendState, st.DNSName, st.IPs = v.BackendState, v.Self.DNSName, v.Self.TailscaleIPs
 	}
 	return st
+}
+
+// normalizeBroadcastFEC clears config.fec while broadcast multi-WAN is active: the transport disables
+// the packet filter on broadcast groups (libsrt 1.5.7), so config.fec then matches srt.fec ("").
+func normalizeBroadcastFEC(c control.EdgeConfig) control.EdgeConfig {
+	if c.MultiWAN == "broadcast" {
+		c.FEC = ""
+	}
+	return c
 }

@@ -215,6 +215,8 @@ func (a *API) info(w http.ResponseWriter, r *http.Request) {
 		"public_host":      a.publicHost(r),
 		"auth_enabled":     a.authEnabled(),
 		"relay_latency_ms": a.cfg.LatencyMs,
+		"fixed_port_min":   FixedPortMin,
+		"fixed_port_max":   FixedPortMax,
 		"presets":          optimizer.Presets,
 		"default_profile":  optimizer.DefaultProfile,
 		"thresholds": map[string]float64{"burst_loss_pct": optimizer.BurstLossPct, "rtt_spike_ms": optimizer.RTTSpikeMs,

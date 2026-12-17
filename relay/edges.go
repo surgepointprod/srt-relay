@@ -143,8 +143,12 @@ func (r *EdgeRegistry) Apply(id string, p ConfigPatch) (control.EdgeConfig, erro
 	}
 	if p.ABR != nil {
 		a := *p.ABR
-		if a.MinKbps < 100 || a.MaxKbps < a.MinKbps || a.MaxKbps > 200000 {
+		// Strict range only while ABR is on; a disabled ABR may carry min/max 0 (unused).
+		if a.Enabled && (a.MinKbps < 100 || a.MaxKbps < a.MinKbps || a.MaxKbps > 200000) {
 			return c, fmt.Errorf("ABR needs 100 <= min <= max <= 200000 kbps")
+		}
+		if !a.Enabled && (a.MinKbps < 0 || a.MaxKbps < 0 || a.MaxKbps > 200000) {
+			return c, fmt.Errorf("ABR min/max must be 0-200000 kbps")
 		}
 		c.ABR = a
 	}

@@ -89,6 +89,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"unsafe"
 )
@@ -327,6 +328,37 @@ func (s *Socket) SetPassphrase(p string) error { return s.setStr(C.SRTO_PASSPHRA
 // SetPacketFilter sets SRTO_PACKETFILTER (usable inside the listen callback).
 func (s *Socket) SetPacketFilter(f string) error { return s.setStr(C.SRTO_PACKETFILTER, f) }
 
+// NormalizePacketFilter rewrites a libsrt packet-filter string into the canonical parameter order
+// cols, rows, layout, arq (libsrt reports SRTO_PACKETFILTER in its own order, e.g.
+// "fec,arq:always,cols:8,layout:staircase,rows:4"). Unknown parameters keep their relative order at the end.
+func NormalizePacketFilter(f string) string {
+	f = strings.TrimSpace(f)
+	if f == "" {
+		return ""
+	}
+	parts := strings.Split(f, ",")
+	if parts[0] != "fec" {
+		return f
+	}
+	known := map[string]string{}
+	var rest []string
+	for _, p := range parts[1:] {
+		k, _, ok := strings.Cut(p, ":")
+		if ok && (k == "cols" || k == "rows" || k == "layout" || k == "arq") {
+			known[k] = p
+		} else {
+			rest = append(rest, p)
+		}
+	}
+	out := []string{"fec"}
+	for _, k := range []string{"cols", "rows", "layout", "arq"} {
+		if v, ok := known[k]; ok {
+			out = append(out, v)
+		}
+	}
+	return strings.Join(append(out, rest...), ",")
+}
+
 // SetLatency sets SRTO_LATENCY.
 func (s *Socket) SetLatency(ms int) error { return s.SetInt(C.SRTO_LATENCY, ms) }
 
@@ -350,7 +382,7 @@ func (s *Socket) PacketFilter() string {
 	if n < 0 {
 		return ""
 	}
-	return string(buf[:int(n)])
+	return NormalizePacketFilter(string(buf[:int(n)]))
 }
 
 func (s *Socket) getInt(opt C.SRT_SOCKOPT) int {

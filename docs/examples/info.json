@@ -1,6 +1,8 @@
 {
   "auth_enabled": true,
   "default_profile": "ultra_low_latency",
+  "fixed_port_max": 65535,
+  "fixed_port_min": 1024,
   "presets": [
     {
       "id": "ultra_low_latency",
