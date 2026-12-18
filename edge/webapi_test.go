@@ -80,7 +80,7 @@ func TestUnconfiguredStartup(t *testing.T) {
 			if code != 200 || st["state"] != "unconfigured" || st["config_path"] != p || st["last_error"] == "" {
 				t.Fatalf("status %d %v", code, st)
 			}
-			if s.worker != nil {
+			if len(s.workers) != 0 {
 				t.Fatal("worker started with unconfigured config")
 			}
 			code, c := call(t, "GET", ts.URL+"/api/config", nil)
@@ -93,6 +93,16 @@ func TestUnconfiguredStartup(t *testing.T) {
 				t.Fatalf("index: %v %v", resp, err)
 			}
 			resp.Body.Close()
+			for _, fav := range []struct{ path, ct string }{{"/favicon.svg", "image/svg+xml"}, {"/favicon.ico", ""}} {
+				fr, err := http.Get(ts.URL + fav.path)
+				if err != nil || fr.StatusCode != 200 {
+					t.Fatalf("%s: %v %v", fav.path, err, fr)
+				}
+				if fav.ct != "" && !strings.HasPrefix(fr.Header.Get("Content-Type"), fav.ct) {
+					t.Fatalf("%s content-type = %q, want %q", fav.path, fr.Header.Get("Content-Type"), fav.ct)
+				}
+				fr.Body.Close()
+			}
 		})
 	}
 }
@@ -125,7 +135,7 @@ func TestPutConfigSavesPreservesAndReloads(t *testing.T) {
 	if ents, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".config-*")); len(ents) != 0 {
 		t.Fatalf("temp files left: %v", ents)
 	}
-	if s.gen != 1 || s.worker == nil {
+	if s.gen != 1 || len(s.workers) == 0 {
 		t.Fatalf("worker not started: gen %d", s.gen)
 	}
 	st := r["status"].(map[string]any)
@@ -142,8 +152,8 @@ func TestPutConfigSavesPreservesAndReloads(t *testing.T) {
 	if !bytes.Contains(b, []byte("secret-pass-123")) || !bytes.Contains(b, []byte("edge-token-abc")) || !bytes.Contains(b, []byte("Renamed")) {
 		t.Fatalf("secrets not preserved: %s", b)
 	}
-	if s.gen != 2 {
-		t.Fatalf("worker not restarted: gen %d", s.gen)
+	if s.gen != 1 {
+		t.Fatalf("unchanged channel should not restart on device rename: gen %d", s.gen)
 	}
 	_, c := call(t, "GET", ts.URL+"/api/config", nil)
 	if c["name"] != "Renamed" || c["has_passphrase"] != true || c["passphrase"] != "" {

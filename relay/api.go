@@ -124,7 +124,12 @@ func (a *API) Routes() http.Handler {
 	m.HandleFunc("POST /api/streams/{name}/profile", a.guard(a.setProfile))
 	m.HandleFunc("GET /api/streams/{name}/urls", a.guard(a.urls))
 	m.HandleFunc("GET /api/edges", a.guard(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.hub.edges.List(time.Now())) }))
+	m.HandleFunc("GET /api/edges/{id}", a.guard(a.getEdge))
+	m.HandleFunc("GET /api/edges/{id}/config", a.guard(a.getEdgeConfig))
+	m.HandleFunc("PUT /api/edges/{id}/config", a.guard(a.putEdgeConfig))
 	m.HandleFunc("POST /api/edges/{id}/config", a.guard(a.edgeConfig))
+	m.HandleFunc("POST /api/edges/{id}/reconnect", a.guard(a.reconnectEdge))
+	m.HandleFunc("GET /api/edges/{id}/logs", a.guard(a.getEdgeLogs))
 	m.HandleFunc("POST /api/edge/heartbeat", a.heartbeat)
 	m.HandleFunc("GET /api/ws", a.ws)
 	m.Handle("/", a.static())
@@ -371,13 +376,92 @@ func (a *API) edgeConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, c)
 }
 
+func (a *API) getEdge(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.hub.edges.Get(r.PathValue("id"), time.Now())
+	if !ok {
+		writeErr(w, 404, "unknown edge")
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (a *API) getEdgeConfig(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.hub.edges.GetConfig(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "unknown edge")
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (a *API) putEdgeConfig(w http.ResponseWriter, r *http.Request) {
+	var rc control.RemoteConfig
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<18)).Decode(&rc); err != nil {
+		writeErr(w, 400, "bad request: "+err.Error())
+		return
+	}
+	rev, san, err := a.hub.edges.PutConfig(r.PathValue("id"), rc)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "unknown edge") {
+			writeErr(w, 404, err.Error())
+			return
+		}
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":                 true,
+		"pending_config_rev": rev,
+		"desired_config":     san,
+	})
+}
+
+func (a *API) reconnectEdge(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ChannelID string `json:"channel_id"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	}
+	cmd, err := a.hub.edges.QueueReconnect(r.PathValue("id"), body.ChannelID)
+	if err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":         true,
+		"command_id": cmd.ID,
+		"channel_id": cmd.ChannelID,
+	})
+}
+
+func (a *API) getEdgeLogs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	sinceSeq, _ := strconv.ParseUint(q.Get("since_seq"), 10, 64)
+	channel := strings.TrimSpace(q.Get("channel"))
+	entries, latest, ok := a.hub.edges.Logs(r.PathValue("id"), limit, sinceSeq, channel)
+	if !ok {
+		writeErr(w, 404, "unknown edge")
+		return
+	}
+	if entries == nil {
+		entries = []control.LogEntry{}
+	}
+	writeJSON(w, 200, map[string]any{
+		"edge_id":    r.PathValue("id"),
+		"entries":    entries,
+		"latest_seq": latest,
+	})
+}
+
 func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if !a.edgeAuthed(r) {
 		writeErr(w, 401, "unauthorized")
 		return
 	}
 	var hb control.Heartbeat
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<18)).Decode(&hb); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&hb); err != nil {
 		writeErr(w, 400, "bad request")
 		return
 	}
@@ -389,8 +473,8 @@ func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if remote == "" {
 		remote = r.RemoteAddr
 	}
-	c := a.hub.edges.Heartbeat(hb, remote, time.Now())
-	writeJSON(w, 200, control.HeartbeatResponse{Config: c, ServerTime: time.Now().UnixMilli()})
+	resp := a.hub.edges.Heartbeat(hb, remote, time.Now())
+	writeJSON(w, 200, resp)
 }
 
 func (a *API) ws(w http.ResponseWriter, r *http.Request) {

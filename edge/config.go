@@ -12,90 +12,51 @@ import (
 	"github.com/surgepointprod/srt-relay/internal/optimizer"
 )
 
+// Type aliases to internal/control so edge and relay share identical config schemas.
+type (
+	RelayConfig   = control.RelayConfig
+	WANLink       = control.WANLink
+	WANConfig     = control.WANConfig
+	InputConfig   = control.InputConfig
+	OutputConfig  = control.OutputConfig
+	ABRConfig     = control.ABRConfig
+	ChannelConfig = control.ChannelConfig
+)
+
 // Config is the edge agent configuration file (JSON).
+// Supports both multi-stream ("channels": [...]) and legacy single-stream top-level fields.
 type Config struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Role       string `json:"role"` // sender | receiver
-	Stream     string `json:"stream"`
-	Passphrase string `json:"passphrase"`
-	Relay      struct {
-		Host        string `json:"host"`
-		SRTPort     int    `json:"srt_port"`
-		SRTLAPort   int    `json:"srtla_port"`
-		API         string `json:"api"`
-		Token       string `json:"token"`
-		HeartbeatMs int    `json:"heartbeat_ms"`
-	} `json:"relay"`
-	SRT struct {
-		Profile    string `json:"profile"`
-		LatencyMs  int    `json:"latency_ms"`
-		FEC        string `json:"fec"`
-		OheadBWPct int    `json:"oheadbw_pct"`
-		SndBuf     int    `json:"sndbuf"`
-		RcvBuf     int    `json:"rcvbuf"`
-		FC         int    `json:"fc"`
-		PeerIdleMs int    `json:"peer_idle_ms"`
-	} `json:"srt"`
-	Input struct {
-		Mode string `json:"mode"` // zcam | sdi | lan
-		ZCam struct {
-			Host    string `json:"host"`
-			RTSPURL string `json:"rtsp_url"` // override (default rtsp://<host>/live_stream)
-			Control *bool  `json:"control"`  // drive bitrate over HTTP (default true)
-		} `json:"zcam"`
-		SDI struct {
-			Device     string  `json:"device"` // decklink | v4l2 | test
-			DeckLink   string  `json:"decklink"`
-			V4L2       string  `json:"v4l2"`
-			ALSA       string  `json:"alsa"`
-			Codec      string  `json:"codec"`   // h264 | hevc
-			HWAccel    string  `json:"hwaccel"` // none | vaapi | nvenc | qsv
-			GOPSeconds float64 `json:"gop_seconds"`
-			FPS        float64 `json:"fps"`
-		} `json:"sdi"`
-		LAN struct {
-			Listen string `json:"listen"` // udp://0.0.0.0:5000 or srt://0.0.0.0:5001
-		} `json:"lan"`
-	} `json:"input"`
-	Output struct {
-		Mode      string `json:"mode"` // udp | srt | decklink
-		UDP       string `json:"udp"`
-		SRTListen string `json:"srt_listen"`
-		DeckLink  string `json:"decklink"`
-	} `json:"output"`
-	ABR struct {
-		Enabled     bool    `json:"enabled"`
-		MinKbps     int     `json:"min_kbps"`
-		MaxKbps     int     `json:"max_kbps"`
-		StartKbps   int     `json:"start_kbps"`
-		StableSec   float64 `json:"stable_s"`
-		UpIntervalS float64 `json:"up_interval_s"`
-		StepDownPct float64 `json:"step_down_pct"`
-		StepUpPct   float64 `json:"step_up_pct"`
-	} `json:"abr"`
-	WAN struct {
-		Mode        string    `json:"mode"` // single | broadcast | backup | srtla
-		Links       []WANLink `json:"links"`
-		MinStableMs int       `json:"min_stable_ms"`
-		SRTLA       struct {
-			Binary    string `json:"binary"`
-			LocalPort int    `json:"local_port"`
-			IPsFile   string `json:"ips_file"`
-		} `json:"srtla"`
-	} `json:"wan"`
-	FFmpeg string `json:"ffmpeg"`
+	ConfigRev  int64           `json:"config_rev,omitempty"`
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Role       string          `json:"role,omitempty"`   // legacy single-stream: sender | receiver
+	Stream     string          `json:"stream,omitempty"` // legacy single-stream
+	Passphrase string          `json:"passphrase"`       // legacy single-stream
+	Relay      RelayConfig     `json:"relay"`
+	SRT        SRTConfig       `json:"srt,omitempty"`
+	Input      InputConfig     `json:"input,omitempty"`
+	Output     OutputConfig    `json:"output,omitempty"`
+	ABR        ABRConfig       `json:"abr,omitempty"`
+	WAN        WANConfig       `json:"wan,omitempty"`
+	FFmpeg     string          `json:"ffmpeg,omitempty"`
+	Channels   []ChannelConfig `json:"channels,omitempty"`
 }
 
-// WANLink is one uplink interface (Starlink, 5G, second Starlink...).
-type WANLink struct {
-	Iface    string `json:"iface"`
-	SourceIP string `json:"source_ip"`
-	Weight   int    `json:"weight"`
-	Target   string `json:"target,omitempty"` // optional host:port override (e.g. a second relay Elastic IP)
+// SRTConfig holds SRT transport tuning defaults.
+type SRTConfig struct {
+	Profile    string `json:"profile,omitempty"`
+	LatencyMs  int    `json:"latency_ms,omitempty"`
+	FEC        string `json:"fec,omitempty"`
+	OheadBWPct int    `json:"oheadbw_pct,omitempty"`
+	SndBuf     int    `json:"sndbuf,omitempty"`
+	RcvBuf     int    `json:"rcvbuf,omitempty"`
+	FC         int    `json:"fc,omitempty"`
+	PeerIdleMs int    `json:"peer_idle_ms,omitempty"`
 }
 
-// LoadConfig reads a JSON config and applies defaults.
+func boolPtr(v bool) *bool { return &v }
+
+// LoadConfig reads a JSON config.
 func LoadConfig(path string) (*Config, error) {
 	c := &Config{}
 	if path != "" {
@@ -110,11 +71,8 @@ func LoadConfig(path string) (*Config, error) {
 	return c, nil
 }
 
-// Defaults fills unset values (Ultra-Low Latency profile by default).
-func (c *Config) Defaults() {
-	if c.Role == "" {
-		c.Role = "sender"
-	}
+// DeviceDefaults fills unset device-level defaults without altering channel definitions.
+func (c *Config) DeviceDefaults() {
 	if c.ID == "" {
 		h, _ := os.Hostname()
 		c.ID = h
@@ -130,6 +88,32 @@ func (c *Config) Defaults() {
 	}
 	if c.Relay.HeartbeatMs == 0 {
 		c.Relay.HeartbeatMs = 1000
+	}
+	if c.WAN.Mode == "" {
+		c.WAN.Mode = "single"
+	}
+	if c.WAN.SRTLA.Binary == "" {
+		c.WAN.SRTLA.Binary = "srtla_send"
+	}
+	if c.WAN.SRTLA.LocalPort == 0 {
+		c.WAN.SRTLA.LocalPort = 6000
+	}
+	if c.WAN.SRTLA.IPsFile == "" {
+		c.WAN.SRTLA.IPsFile = "/run/srt-edge/srtla_ips"
+	}
+	if c.WAN.MinStableMs == 0 {
+		c.WAN.MinStableMs = 60
+	}
+	if c.FFmpeg == "" {
+		c.FFmpeg = "ffmpeg"
+	}
+}
+
+// Defaults fills unset values for a single-channel runtime config (Ultra-Low Latency profile by default).
+func (c *Config) Defaults() {
+	c.DeviceDefaults()
+	if c.Role == "" {
+		c.Role = "sender"
 	}
 	if c.SRT.Profile == "" {
 		c.SRT.Profile = optimizer.DefaultProfile
@@ -174,27 +158,9 @@ func (c *Config) Defaults() {
 	if c.Output.Mode == "" {
 		c.Output.Mode = "udp"
 	}
-	if c.WAN.Mode == "" {
-		c.WAN.Mode = "single"
-	}
-	if c.WAN.SRTLA.Binary == "" {
-		c.WAN.SRTLA.Binary = "srtla_send"
-	}
-	if c.WAN.SRTLA.LocalPort == 0 {
-		c.WAN.SRTLA.LocalPort = 6000
-	}
-	if c.WAN.SRTLA.IPsFile == "" {
-		c.WAN.SRTLA.IPsFile = "/run/srt-edge/srtla_ips"
-	}
-	if c.WAN.MinStableMs == 0 {
-		c.WAN.MinStableMs = 60
-	}
-	if c.FFmpeg == "" {
-		c.FFmpeg = "ffmpeg"
-	}
 }
 
-// Validate checks required fields.
+// Validate checks required fields for a single-channel runtime config.
 func (c *Config) Validate() error {
 	if c.Stream == "" || c.Relay.Host == "" {
 		return fmt.Errorf("stream and relay.host are required")
@@ -214,6 +180,190 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("srtla bonding is uplink-only (sender role)")
 	}
 	return nil
+}
+
+// slugifyChannelID turns an arbitrary stream or name into a clean channel ID slug.
+func slugifyChannelID(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		case r == '-' || r == '_' || r == '.':
+			if b.Len() > 0 && !prevDash {
+				b.WriteRune('-')
+				prevDash = true
+			}
+		default:
+			if b.Len() > 0 && !prevDash {
+				b.WriteRune('-')
+				prevDash = true
+			}
+		}
+		if b.Len() >= 48 {
+			break
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "ch"
+	}
+	return out
+}
+
+// EnsureChannelIDs fills in blank channel IDs with unique slugs.
+func EnsureChannelIDs(channels []ChannelConfig) []ChannelConfig {
+	out := make([]ChannelConfig, len(channels))
+	used := map[string]bool{}
+	for i, ch := range channels {
+		out[i] = ch
+		if out[i].ID != "" {
+			used[out[i].ID] = true
+		}
+	}
+	for i := range out {
+		if out[i].ID != "" {
+			continue
+		}
+		base := slugifyChannelID(out[i].Stream)
+		if base == "ch" {
+			base = fmt.Sprintf("ch-%d", i+1)
+		}
+		cand := base
+		for n := 2; used[cand]; n++ {
+			cand = fmt.Sprintf("%s-%d", base, n)
+		}
+		out[i].ID = cand
+		used[cand] = true
+	}
+	return out
+}
+
+// EffectiveChannels returns the configured channels, synthesizing a single channel
+// from legacy top-level fields when c.Channels is empty and c.Stream is set.
+func (c *Config) EffectiveChannels() []ChannelConfig {
+	if c == nil {
+		return nil
+	}
+	if len(c.Channels) > 0 {
+		out := make([]ChannelConfig, len(c.Channels))
+		for i, ch := range c.Channels {
+			if ch.Enabled == nil {
+				ch.Enabled = boolPtr(true)
+			}
+			if ch.Role == "" {
+				ch.Role = "receiver"
+			}
+			out[i] = ch
+		}
+		return EnsureChannelIDs(out)
+	}
+	if c.Stream != "" {
+		role := c.Role
+		if role == "" {
+			role = "sender"
+		}
+		ch := ChannelConfig{
+			ID:         "default",
+			Name:       c.Name,
+			Enabled:    boolPtr(true),
+			Role:       role,
+			Stream:     c.Stream,
+			Passphrase: c.Passphrase,
+			Profile:    c.SRT.Profile,
+			LatencyMs:  c.SRT.LatencyMs,
+			FEC:        c.SRT.FEC,
+			OheadBWPct: c.SRT.OheadBWPct,
+			Input:      c.Input,
+			Output:     c.Output,
+			ABR:        c.ABR,
+		}
+		return []ChannelConfig{ch}
+	}
+	return nil
+}
+
+// ChannelRuntimeConfig materializes a single-stream runtime *Config for one channel.
+func (c *Config) ChannelRuntimeConfig(ch ChannelConfig) *Config {
+	rc := &Config{
+		ConfigRev:  c.ConfigRev,
+		ID:         c.ID,
+		Name:       c.Name,
+		Role:       ch.Role,
+		Stream:     ch.Stream,
+		Passphrase: ch.Passphrase,
+		Relay:      c.Relay,
+		SRT: SRTConfig{
+			Profile:    ch.Profile,
+			LatencyMs:  ch.LatencyMs,
+			FEC:        ch.FEC,
+			OheadBWPct: ch.OheadBWPct,
+			SndBuf:     c.SRT.SndBuf,
+			RcvBuf:     c.SRT.RcvBuf,
+			FC:         c.SRT.FC,
+			PeerIdleMs: c.SRT.PeerIdleMs,
+		},
+		Input:  ch.Input,
+		Output: ch.Output,
+		ABR:    ch.ABR,
+		WAN:    c.WAN,
+		FFmpeg: c.FFmpeg,
+	}
+	if ch.WAN != nil {
+		if ch.WAN.Mode != "" {
+			rc.WAN.Mode = ch.WAN.Mode
+		}
+		if len(ch.WAN.Links) > 0 {
+			rc.WAN.Links = append([]WANLink(nil), ch.WAN.Links...)
+		}
+		if ch.WAN.MinStableMs > 0 {
+			rc.WAN.MinStableMs = ch.WAN.MinStableMs
+		}
+		if ch.WAN.SRTLA.Binary != "" {
+			rc.WAN.SRTLA.Binary = ch.WAN.SRTLA.Binary
+		}
+		if ch.WAN.SRTLA.LocalPort > 0 {
+			rc.WAN.SRTLA.LocalPort = ch.WAN.SRTLA.LocalPort
+		}
+		if ch.WAN.SRTLA.IPsFile != "" {
+			rc.WAN.SRTLA.IPsFile = ch.WAN.SRTLA.IPsFile
+		}
+	}
+	if rc.SRT.Profile == "" {
+		rc.SRT.Profile = c.SRT.Profile
+	}
+	rc.Defaults()
+	return rc
+}
+
+// ToSanitizedRemoteConfig returns a secret-free control.RemoteConfig view of c.
+func (c *Config) ToSanitizedRemoteConfig() control.RemoteConfig {
+	dc := cloneConfig(c)
+	dc.DeviceDefaults()
+	rc := control.RemoteConfig{
+		ConfigRev: dc.ConfigRev,
+		ID:        dc.ID,
+		Name:      dc.Name,
+		Relay:     dc.Relay,
+		WAN:       dc.WAN,
+		FFmpeg:    dc.FFmpeg,
+		Channels:  []ChannelConfig{},
+	}
+	rc.Relay.HasToken = secretSet(dc.Relay.Token)
+	rc.Relay.Token = ""
+	for _, ch := range dc.EffectiveChannels() {
+		ch.HasPassphrase = secretSet(ch.Passphrase)
+		ch.Passphrase = ""
+		ch.Enabled = boolPtr(ch.IsEnabled())
+		if ch.Profile == "" {
+			ch.Profile = optimizer.DefaultProfile
+		}
+		rc.Channels = append(rc.Channels, ch)
+	}
+	return rc
 }
 
 // ParseWANIfaces parses "--wan-ifaces eth0:10,wwan0:5" (weight optional) or IPs.
