@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRT Edge setup</title>
+<style>
+ body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:720px;margin:2rem auto;padding:0 1rem}
+ h1{font-size:1.4rem} label{display:block;margin:.6rem 0 .2rem;color:#bbb}
+ input,select{width:100%;box-sizing:border-box;padding:.5rem;background:#222;color:#eee;border:1px solid #444;border-radius:4px}
+ button{margin:.8rem .4rem 0 0;padding:.5rem 1rem;border:0;border-radius:4px;background:#2d7ff9;color:#fff;cursor:pointer}
+ button.alt{background:#444} pre{background:#1b1b1b;padding:.8rem;border-radius:4px;white-space:pre-wrap}
+ .ok{color:#5d5} .bad{color:#f66} .row{display:flex;gap:1rem} .row>div{flex:1}
+</style>
+</head>
+<body>
+<h1>SRT Edge setup</h1>
+<p>Placeholder page. Status: <b id="state">…</b> <span id="err"></span></p>
+<p id="out"></p>
+<form id="f">
+ <div class="row"><div><label>Role</label><select name="role"><option>receiver</option><option>sender</option></select></div>
+ <div><label>Edge ID</label><input name="id"></div></div>
+ <label>Stream name</label><input name="stream" required>
+ <label>Stream passphrase <small id="hp"></small></label><input name="passphrase" type="password" autocomplete="new-password">
+ <div class="row"><div><label>Relay host</label><input name="host" placeholder="3.20.52.16" required></div>
+ <div><label>Relay SRT port</label><input name="srt_port" type="number" value="9000"></div></div>
+ <label>Relay API URL</label><input name="api" placeholder="http://3.20.52.16">
+ <label>Relay edge token <small id="ht"></small></label><input name="token" type="password" autocomplete="new-password">
+ <div class="row"><div><label>Receiver output</label><select name="omode"><option>udp</option><option>srt</option><option>decklink</option></select></div>
+ <div><label>UDP destination / SRT listen</label><input name="oaddr" placeholder="127.0.0.1:5000 or 0.0.0.0:7001"></div></div>
+ <button type="submit">Save &amp; connect</button><button type="button" class="alt" id="test">Test connection</button>
+ <button type="button" class="alt" id="re">Reconnect</button>
+</form>
+<pre id="msg"></pre>
+<script>
+const $=s=>document.querySelector(s), f=$('#f');
+async function j(u,o){const r=await fetch(u,o);return [r.ok,await r.json()]}
+function body(){const d=new FormData(f),o={role:d.get('role'),id:d.get('id'),stream:d.get('stream'),passphrase:d.get('passphrase'),
+ relay:{host:d.get('host'),srt_port:+d.get('srt_port')||9000,api:d.get('api'),token:d.get('token')}};
+ if(o.role==='receiver'){o.output={mode:d.get('omode')};if(o.output.mode==='srt')o.output.srt_listen=d.get('oaddr');else if(o.output.mode!=='decklink')o.output.udp=d.get('oaddr')}
+ for(const k of ['id'])if(!o[k])delete o[k];return o}
+async function load(){const [,c]=await j('/api/config');f.role.value=c.role||'receiver';f.id.value=c.id||'';f.stream.value=(c.stream||'').includes('<')?'':c.stream||'';
+ const h=(c.relay&&c.relay.host)||'';f.host.value=h.includes('<')||h.includes('example.com')?'':h;f.srt_port.value=(c.relay&&c.relay.srt_port)||9000;
+ const a=(c.relay&&c.relay.api)||'';f.api.value=a.includes('<')||a.includes('example.com')?'':a;$('#hp').textContent=c.has_passphrase?'(saved, leave blank to keep)':'';
+ $('#ht').textContent=c.has_token?'(saved, leave blank to keep)':'';const o=c.output||{};f.omode.value=o.mode||'udp';f.oaddr.value=o.mode==='srt'?(o.srt_listen||''):(o.udp||'')}
+async function status(){try{const [,s]=await j('/api/status');$('#state').textContent=s.state;$('#state').className=s.state==='connected'?'ok':(s.state==='error'?'bad':'');
+ $('#err').textContent=s.last_error||'';$('#out').textContent=s.output_url?('Local output: '+s.output_url):''}catch(e){$('#state').textContent='offline'}}
+f.onsubmit=async e=>{e.preventDefault();const [ok,r]=await j('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body())});
+ $('#msg').textContent=ok?'Saved.':('Error: '+r.error);status()};
+$('#test').onclick=async()=>{$('#msg').textContent='Testing…';const [,r]=await j('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body())});
+ $('#msg').textContent=r.checks.map(c=>(c.ok?'✔ ':'✘ ')+c.name+': '+c.detail).join('\n')};
+$('#re').onclick=async()=>{await j('/api/reconnect',{method:'POST'});status()};
+load();status();setInterval(status,2000);
+</script>
+</body>
+</html>

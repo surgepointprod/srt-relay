@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install the SRT edge agent on a Raspberry Pi 5 / Intel N100 box (Debian 12 / Raspberry Pi OS / Ubuntu 24.04).
 #   sudo ./edge/install.sh [example-config-name]      e.g. sudo ./edge/install.sh zcam-sender
-# Builds libsrt 1.5.7 with socket groups (needed for multi-WAN), builds srt-edge, installs a systemd unit.
+# Builds libsrt 1.5.7 with socket groups (needed for multi-WAN), builds srt-edge, installs a systemd unit
+# and starts it. srt-edge serves a local setup & status page on :8080 even before the config is edited.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 EXAMPLE="${1:-zcam-sender}"
@@ -19,9 +20,20 @@ CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /usr/local/bin/srt-edge ./e
 install -m 0755 edge/multiwan-routing.sh /usr/local/sbin/srt-edge-routing
 id srt-edge >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -G video,audio,render srt-edge 2>/dev/null || useradd -r -s /usr/sbin/nologin srt-edge
 mkdir -p /etc/srt-edge
+# The service runs as srt-edge and the local web UI saves /etc/srt-edge/config.json,
+# so the directory and file must be writable by that user.
+chown srt-edge:srt-edge /etc/srt-edge
+chmod 0750 /etc/srt-edge
 if [ ! -f /etc/srt-edge/config.json ]; then
   install -m 0640 -g srt-edge "edge/examples/${EXAMPLE}.json" /etc/srt-edge/config.json
   echo "edit /etc/srt-edge/config.json (relay host, token, stream, passphrase)"
+fi
+[ -f /etc/srt-edge/config.json ] && chown srt-edge:srt-edge /etc/srt-edge/config.json && chmod 0600 /etc/srt-edge/config.json
+# Local setup & status web UI (http://<edge-ip>:8080)
+WEBDIR=/opt/srt-relay/edge/web
+if [ -f edge/web/index.html ]; then
+  install -d -m 0755 "$WEBDIR"
+  [ "$(readlink -f edge/web)" = "$(readlink -f "$WEBDIR")" ] || cp -a edge/web/. "$WEBDIR/"
 fi
 install -m 0644 edge/systemd/srt-edge.service /etc/systemd/system/srt-edge.service
 install -m 0644 edge/systemd/srt-edge-routing.service /etc/systemd/system/srt-edge-routing.service
@@ -36,4 +48,7 @@ sysctl --system >/dev/null
 systemctl daemon-reload
 systemctl enable srt-edge.service
 echo "installed. multi-WAN: edit /etc/srt-edge/routing.env, then: systemctl enable --now srt-edge-routing"
-echo "start: systemctl start srt-edge ; logs: journalctl -fu srt-edge"
+systemctl restart srt-edge.service || true
+IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+echo "setup & status page: http://${IP:-<edge-ip>}:8080/  (works before the config is filled in)"
+echo "logs: journalctl -fu srt-edge"
