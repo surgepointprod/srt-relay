@@ -273,3 +273,56 @@ table.t.wrapcells td:first-child{white-space:nowrap;overflow-wrap:normal}
   .g3{grid-template-columns:1fr 1fr}
   .conn .lt{display:none}
 }
+
+/* multi-stream edges, live edge logs & remote config */
+.modal.wide{max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column}
+.modal.wide .modal-b{overflow-y:auto;flex:1;min-height:0}
+.edge-alert{margin:10px 0 0;padding:8px 11px;border-radius:6px;border:1px solid rgba(242,85,74,.4);background:rgba(242,85,74,.12);color:#ffb4ae;font-size:12.5px;word-break:break-word}
+.ech-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.ech-card{background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:11px 12px;display:flex;flex-direction:column;gap:9px}
+.ech-card.disabled{opacity:.68}
+.ech-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ech-ident{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.ech-name{font-weight:600;font-size:13.5px}
+.ech-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.ech-m{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:6px 8px;min-width:0}
+.ech-m .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.ech-m .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ech-m .v small{font-size:11px;font-weight:400;color:var(--muted);margin-left:2px}
+.ech-out{display:flex;align-items:center;gap:8px;padding:6px 9px;background:var(--panel);border:1px solid var(--line);border-radius:5px;min-width:0}
+.ech-out code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
+.ech-err{padding:6px 9px;border-radius:5px;border:1px solid rgba(242,85,74,.38);background:rgba(242,85,74,.11);color:#ffb4ae;font-size:12px;word-break:break-word}
+
+/* edge logs modal */
+.elog-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.elog-bar-l,.elog-bar-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.elog-bar select{height:28px;padding:0 8px;border-radius:5px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px}
+.elog-box{background:var(--bg);border:1px solid var(--line);border-radius:6px;height:380px;overflow-y:auto;font-family:var(--mono);font-size:12px;line-height:1.5;padding:6px 0}
+.elog-line{display:flex;align-items:baseline;gap:9px;padding:2px 10px;border-bottom:1px solid rgba(38,42,48,.35)}
+.elog-line:last-child{border-bottom:0}
+.elog-ts{color:var(--dim);flex:none;font-size:11.5px;font-variant-numeric:tabular-nums}
+.elog-lvl{flex:none;width:42px;font-size:10.5px;font-weight:600;text-transform:uppercase;color:var(--muted)}
+.elog-lvl.info{color:var(--text-2)}
+.elog-lvl.warn{color:var(--warn)}
+.elog-lvl.error{color:var(--crit)}
+.elog-ch{flex:none;padding:0 5px;border-radius:3px;background:var(--panel-2);border:1px solid var(--line);color:var(--text-2);font-size:11px}
+.elog-msg{color:var(--text);word-break:break-word;flex:1;min-width:0}
+.elog-empty{padding:36px 12px;text-align:center;color:var(--dim)}
+
+/* remote config modal */
+.rc-sec{border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:12px;display:flex;flex-direction:column;gap:10px}
+.rc-sec-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rc-sec-t{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2)}
+.rc-ch-list{display:flex;flex-direction:column;gap:8px}
+.rc-ch-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;background:var(--panel);border:1px solid var(--line);border-radius:5px;flex-wrap:wrap}
+.rc-ch-info{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.rc-ch-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rc-editor{border:1px solid var(--line-2);border-radius:6px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:10px}
+.rc-tag-saved{font-size:11px;color:var(--good);font-weight:500;margin-left:6px}
+.rc-inline-check{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-2);cursor:pointer;height:34px}
+.rc-inline-check input{width:15px;height:15px;accent-color:var(--text)}
+
+@media (max-width:760px){
+  .ech-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .elog-box{height:300px}
+}

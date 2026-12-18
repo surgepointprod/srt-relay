@@ -71,7 +71,11 @@ function modal(title, body, foot) {
   if (f) f.focus();
   return bg;
 }
-function closeModal() { const m = $("#modal"); if (m) m.remove(); }
+let edgeLogsTimer = 0;
+function closeModal() {
+  if (edgeLogsTimer) { clearInterval(edgeLogsTimer); edgeLogsTimer = 0; }
+  const m = $("#modal"); if (m) m.remove();
+}
 
 // ---------- auth ----------
 function showLogin(msg = "") {
@@ -477,11 +481,98 @@ function rows(list) {
 function subp(title, right, body) {
   return '<div class="subp"><div class="subp-h">' + title + '<div class="sp">' + (right || "") + "</div></div>" + body + "</div>";
 }
+function edgeStateBadge(state, online) {
+  if (!online) return healthBadge("idle", "offline");
+  const map = { connected: "good", connecting: "warn", degraded: "warn", error: "crit", disabled: "idle", unconfigured: "idle" };
+  return healthBadge(map[state] || "idle", state || "online");
+}
+function edgeRevBadge(e) {
+  const appRev = Number(e.applied_config_rev ?? e.config_rev ?? 0);
+  const pendRev = Number(e.pending_config_rev ?? 0);
+  if (pendRev > appRev) {
+    return '<span class="badge warn" title="Waiting for edge heartbeat to apply desired config">Syncing (rev ' + int(pendRev) + ")…</span>";
+  }
+  if (appRev > 0) {
+    return '<span class="badge good" title="Running remote config revision">rev ' + int(appRev) + " synced</span>";
+  }
+  const cfg = e.config || {}, des = e.desired || {};
+  if (e.pending) return '<span class="badge warn" title="Edge has not applied the desired config yet">Pending v' + int(des.version) + "</span>";
+  if (cfg.version) return '<span class="badge">Config v' + int(cfg.version) + "</span>";
+  return '<span class="badge">rev 0</span>';
+}
+function edgeChannelCard(edgeId, ch, online) {
+  const srt = ch.srt || {}, s = online ? srt.sample : null;
+  const chState = !ch.enabled ? "disabled" : (ch.state || (srt.connected ? "connected" : "connecting"));
+  const badge = edgeStateBadge(chState, online);
+  const rtt = s ? num(s.rtt_ms, 1) + "<small>ms</small>" : DASH;
+  const mbps = s ? num(s.bitrate_mbps, 2) + "<small>Mbps</small>" : DASH;
+  const loss = s ? '<span class="' + (s.loss_pct >= 1 ? "c-warn" : "") + '">' + num(s.loss_pct, 2) + "<small>%</small></span>" : DASH;
+  const buf = s ? int(s.buffer_ms) + " / " + int(srt.latency_ms || ch.latency_ms) + "<small>ms</small>" : DASH;
+  const links = int(srt.wan_links || 1);
+  const recon = int(srt.reconnects || 0);
+  const outHtml = ch.output_url
+    ? '<div class="ech-out"><span class="badge">' + esc((ch.output_mode || "srt").toUpperCase()) + '</span><code title="' + esc(ch.output_url) + '">' + esc(ch.output_url) + "</code>" + copyBtn(ch.output_url, "Copy output URL") + "</div>"
+    : "";
+  const errTxt = ch.last_error || (srt.last_error && !srt.connected ? srt.last_error : "");
+  const errHtml = errTxt ? '<div class="ech-err">' + esc(errTxt) + "</div>" : "";
+  return '<div class="ech-card' + (ch.enabled ? "" : " disabled") + '" data-ech-id="' + esc(ch.id) + '">' +
+    '<div class="ech-head"><div class="ech-ident">' + badge +
+    '<span class="ech-name">' + esc(ch.name || ch.id) + '</span>' +
+    '<span class="mono muted">' + esc(ch.id) + '</span>' +
+    '<span class="badge">' + esc((ch.role || "receiver").toUpperCase()) + '</span>' +
+    '<span class="badge mono">' + esc(ch.stream || DASH) + '</span>' +
+    '<span class="badge mono">' + esc(ch.profile || "balanced") + " · " + int(ch.latency_ms || srt.latency_ms || 0) + " ms</span>" +
+    '</div><div class="sp">' +
+    '<button class="btn sm" data-action="edge-ch-reconnect" data-id="' + esc(edgeId) + '" data-ch="' + esc(ch.id) + '" title="Reconnect channel">' + icon("refresh") + "Reconnect</button>" +
+    '</div></div>' +
+    '<div class="ech-metrics">' +
+    '<div class="ech-m"><div class="k">RTT</div><div class="v">' + rtt + "</div></div>" +
+    '<div class="ech-m"><div class="k">Bitrate</div><div class="v">' + mbps + "</div></div>" +
+    '<div class="ech-m"><div class="k">Loss</div><div class="v">' + loss + "</div></div>" +
+    '<div class="ech-m"><div class="k">Buffer / Lat</div><div class="v">' + buf + "</div></div>" +
+    '<div class="ech-m"><div class="k">Links</div><div class="v">' + links + "</div></div>" +
+    '<div class="ech-m"><div class="k">Reconnects</div><div class="v">' + recon + "</div></div>" +
+    "</div>" + outHtml + errHtml + "</div>";
+}
 function edgeCard(e) {
   const on = e.online, srt = e.srt || {}, s = on ? srt.sample : null;
   const live = (v) => (on ? v : DASH);
   const cell = (k, v) => '<div><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
   const cfg = e.config || {}, des = e.desired || {};
+  const channels = Array.isArray(e.channels) ? e.channels : [];
+  const hasChannels = channels.length > 0;
+  const dotCls = !on ? "idle" : e.state === "error" ? "crit" : (e.state === "degraded" || e.state === "connecting") ? "warn" : "good";
+  const errBanner = (e.last_remote_config_error || e.last_error)
+    ? '<div class="edge-alert">' + esc(e.last_remote_config_error || e.last_error) + "</div>"
+    : "";
+
+  const header = '<div class="panel edge" data-edge-id="' + esc(e.id) + '"><div class="panel-h"><span class="dot ' + dotCls + '"></span><h3>' + esc(e.name || e.id) + "</h3>" +
+    '<span class="mono muted">' + esc(e.id) + '</span><div class="sp">' + edgeRevBadge(e) +
+    '<button class="btn sm" data-action="edge-logs" data-id="' + esc(e.id) + '">' + icon("logs") + "Logs</button>" +
+    '<button class="btn sm" data-action="edge-reconnect" data-id="' + esc(e.id) + '">' + icon("refresh") + "Reconnect</button>" +
+    '<button class="btn sm" data-action="edge-remote-config" data-id="' + esc(e.id) + '">' + icon("sliders") + "Config</button>" +
+    (!hasChannels ? '<button class="btn sm ghost" data-action="edge-config" data-id="' + esc(e.id) + '">Tune</button>' : "") +
+    "</div></div>";
+
+  const connectedCh = channels.filter((c) => c.state === "connected").length;
+  const enabledCh = channels.filter((c) => c.enabled).length;
+  const summaryGrid = '<div class="egrid">' +
+    cell("Status", on ? '<span class="c-good">Online</span> <small title="Since last heartbeat">' + num(e.age_s, 1) + "s</small>" : '<span class="muted">Offline</span> <small>' + esc(clock(e.last_seen)) + "</small>") +
+    cell("State", hasChannels ? edgeStateBadge(e.state || "connected", on) : esc(e.role) + " <small>" + esc(e.role === "sender" ? e.input_mode || "" : e.output_mode || "") + "</small>") +
+    cell(hasChannels ? "Channels" : "Stream", hasChannels ? (int(connectedCh) + " / " + int(enabledCh) + " <small>(" + int(channels.length) + " total)</small>") : esc(e.stream || DASH)) +
+    cell("Uptime", live(dur(e.uptime_s))) +
+    cell("CPU", live(unit(e.cpu_pct, "%", 1)) + (on ? pctMeter(e.cpu_pct) : "")) +
+    cell("Memory", live(unit(e.mem_pct, "%", 1)) + (on ? pctMeter(e.mem_pct) : "")) +
+    cell("Temp", live(has(e.temp_c) ? unit(e.temp_c, "°C", 1) : DASH)) +
+    cell("Version", esc(e.version || DASH) + (e.srt_version ? ' <small>libsrt ' + esc(e.srt_version) + "</small>" : "")) +
+    "</div>" + errBanner;
+
+  if (hasChannels) {
+    return header + '<div class="panel-b">' + summaryGrid +
+      '<div class="ech-list">' + channels.map((ch) => edgeChannelCard(e.id, ch, on)).join("") + "</div></div></div>";
+  }
+
+  // Legacy single-stream edge fallback
   const mode = srt.group || "single";
   const memberState = (st) => ({ running: "good", idle: "idle", pending: "warn", broken: "crit", down: "crit", srtla: "idle" }[st] || "idle");
   const members = srt.members || [];
@@ -505,26 +596,14 @@ function edgeCard(e) {
     ["Latency", int(cfg.latency_ms) + " ms", int(des.latency_ms) + " ms"],
     ["FEC", fecRow(cfg), fecRow(des)],
     ["Overhead BW", int(cfg.oheadbw_pct) + "%", int(des.oheadbw_pct) + "%"],
-    ["ABR", cfg.abr?.enabled ? int(cfg.abr.min_kbps) + "\u2013" + int(cfg.abr.max_kbps) + " kbps" : "Off", des.abr?.enabled ? int(des.abr.min_kbps) + "\u2013" + int(des.abr.max_kbps) + " kbps" : "Off"],
+    ["ABR", cfg.abr?.enabled ? int(cfg.abr.min_kbps) + "–" + int(cfg.abr.max_kbps) + " kbps" : "Off", des.abr?.enabled ? int(des.abr.min_kbps) + "–" + int(des.abr.max_kbps) + " kbps" : "Off"],
     ["Multi-WAN", esc(cfg.multi_wan), esc(des.multi_wan)],
   ];
-  const cfgT = '<div class="tw"><table class="t wrapcells"><thead><tr><th></th><th>Running</th><th>Desired</th></tr></thead><tbody>' + cfgRows.map((r) => '<tr><td class="muted">' + r[0] + "</td><td>" + r[1] + "</td><td" + (r[1] !== r[2] ? ' style="font-weight:600"' : "") + ">" + r[2] + "</td></tr>").join("") + "</tbody></table></div>";
-  const z = e.zcam, a = e.abr, enc = e.encoder, ts = e.tailscale || {};
-  const abrState = (st) => ({ holding: "good", at_max: "good", recovering: "good", stepping_down: "warn", at_min: "warn", disabled: "idle" }[st] || "idle");
-  return '<div class="panel edge' + (on ? "" : " off") + '" data-edge="' + esc(e.id) + '"><div class="panel-h"><span class="dot ' + (on ? "good" : "idle") + '"></span><h3>' + esc(e.name || e.id) + "</h3>" +
-    '<span class="mono muted">' + esc(e.id) + '</span><div class="sp">' + (e.pending ? '<span class="badge warn" title="Edge has not applied the desired config yet">Pending v' + int(des.version) + "</span>" : '<span class="badge">Config v' + int(cfg.version) + "</span>") +
-    '<button class="btn sm" data-action="edge-config" data-id="' + esc(e.id) + '">' + icon("sliders") + "Configure</button></div></div>" +
-    '<div class="panel-b"><div class="egrid">' +
-    cell("Status", on ? '<span class="c-good">Online</span> <small title="Since last heartbeat">' + num(e.age_s, 1) + "s</small>" : '<span class="muted">Offline</span> <small>' + esc(clock(e.last_seen)) + "</small>") +
-    cell("Role", esc(e.role) + " <small>" + esc(e.role === "sender" ? e.input_mode || "" : e.output_mode || "") + "</small>") +
-    cell("Stream", esc(e.stream || DASH)) +
-    cell("Uptime", live(dur(e.uptime_s))) +
-    cell("CPU", live(unit(e.cpu_pct, "%", 1)) + (on ? pctMeter(e.cpu_pct) : "")) +
-    cell("Memory", live(unit(e.mem_pct, "%", 1)) + (on ? pctMeter(e.mem_pct) : "")) +
-    cell("Temp", live(has(e.temp_c) ? unit(e.temp_c, "\u00b0C", 1) : DASH)) +
-    cell("Version", esc(e.version || DASH)) +
-    "</div>" +
-    '<div class="cols2">' +
+  const cfgT = '<div class="tw"><table class="t"><thead><tr><th>Setting</th><th>Applied</th><th>Desired</th></tr></thead><tbody>' +
+    cfgRows.map(([k, a, b]) => "<tr><td class='muted'>" + k + "</td><td>" + a + "</td><td" + (a !== b ? ' class="c-warn"' : "") + ">" + b + "</td></tr>").join("") + "</tbody></table></div>";
+  const z = e.zcam, enc = e.encoder, a = e.abr;
+  const abrState = (st) => ({ holding: "good", probing: "good", stepping_up: "good", stepping_down: "warn", at_floor: "crit" }[st] || "idle");
+  return header + '<div class="panel-b">' + summaryGrid + '<div class="cols2">' +
     subp("SRT", healthBadge(on && srt.connected ? "good" : on ? "crit" : "idle", on ? srt.state || (srt.connected ? "connected" : "disconnected") : "offline"), rows([
       ["Relay", '<span class="mono">' + esc(srt.relay || DASH) + "</span>"],
       ["Latency", int(srt.latency_ms) + " ms"],
@@ -544,20 +623,300 @@ function edgeCard(e) {
     ])) : "") +
     (z ? subp("Z CAM", healthBadge(z.reachable ? "good" : "crit", z.reachable ? "reachable" : "unreachable"), rows([
       ["Host", '<span class="mono">' + esc(z.host) + "</span>"], ["Model", esc(z.model || DASH) + (z.firmware ? ' <span class="muted">' + esc(z.firmware) + "</span>" : "")],
-      ["Serial", esc(z.serial || DASH)], ["Camera bitrate", int(z.bitrate_kbps) + " kbps"], ["Resolution", esc(z.resolution || DASH) + (z.codec ? " \u00b7 " + esc(z.codec) : "")],
+      ["Serial", esc(z.serial || DASH)], ["Camera bitrate", int(z.bitrate_kbps) + " kbps"], ["Resolution", esc(z.resolution || DASH) + (z.codec ? " · " + esc(z.codec) : "")],
       ["Last set", int(z.last_set_kbps) + " kbps" + (z.last_set_at ? ' <span class="muted">' + esc(clock(z.last_set_at)) + "</span>" : "")], ["Set count", int(z.set_count)],
       z.last_error ? ["Last error", '<span class="c-crit">' + esc(z.last_error) + "</span>", z.last_error] : null,
     ])) : "") +
     (a ? subp("ABR", healthBadge(abrState(a.state), a.state.replace("_", " ")), rows([
-      ["Current", int(a.current_kbps) + " kbps"], ["Range", int(a.min_kbps) + "\u2013" + int(a.max_kbps) + " kbps"],
+      ["Current", int(a.current_kbps) + " kbps"], ["Range", int(a.min_kbps) + "–" + int(a.max_kbps) + " kbps"],
       ["Last reason", esc(a.last_reason || DASH)], ["Baseline RTT", a.baseline_rtt_ms ? num(a.baseline_rtt_ms, 1) + " ms" : DASH],
-      ["Steps", int(a.steps_down) + " down \u00b7 " + int(a.steps_up) + " up"],
+      ["Steps", int(a.steps_down) + " down · " + int(a.steps_up) + " up"],
     ])) : "") +
-    subp("Tailscale", healthBadge(ts.installed ? (ts.backend_state === "Running" ? "good" : "warn") : "idle", ts.installed ? ts.backend_state || "installed" : "not installed"), rows([
-      ["DNS name", '<span class="mono">' + esc(ts.dns_name || DASH) + "</span>"], ["IPs", '<span class="mono">' + esc((ts.ips || []).join(", ") || DASH) + "</span>"],
-      ["Remote", '<span class="mono">' + esc(e.remote || DASH) + "</span>"], ["Host", esc(e.hostname || DASH)],
-    ])) +
     "</div>" + wan + subp("Config", e.pending ? '<span class="badge warn">pending</span>' : '<span class="badge good">applied</span>', cfgT) + "</div></div>";
+}
+
+// ---------- edge reconnect, live logs & remote config modals ----------
+async function reconnectEdge(id, channelId = "") {
+  try {
+    const body = channelId ? { channel_id: channelId } : {};
+    await api("POST", "/api/edges/" + encodeURIComponent(id) + "/reconnect", body);
+    toast("Queued reconnect for " + id + (channelId ? " (" + channelId + ")" : " (all channels)"));
+  } catch (e) { toast(e.message, true); }
+}
+
+function openEdgeLogs(id) {
+  const e = edgeById(id);
+  const channels = (e && Array.isArray(e.channels)) ? e.channels.map((c) => c.id) : [];
+  const bg = modal("Edge Logs — " + ((e && e.name) || id),
+    '<div class="elog-bar"><div class="elog-bar-l"><select id="elog-ch"><option value="">All channels</option>' +
+    channels.map((c) => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") +
+    '</select><span class="mono muted" id="elog-count">0 entries</span></div>' +
+    '<div class="elog-bar-r"><button type="button" class="btn sm" id="elog-follow" aria-pressed="true">Auto-scroll: On</button>' +
+    '<button type="button" class="btn sm" id="elog-clear">Clear</button></div></div>' +
+    '<div class="elog-box" id="elog-box"><div class="elog-empty">Loading logs…</div></div>',
+    '<button class="btn" data-action="close-modal">Close</button>');
+  $(".modal", bg).classList.add("wide");
+
+  let entries = [];
+  let latestSeq = 0;
+  let chFilter = "";
+  let follow = true;
+
+  const fmtT = (ts) => {
+    const d = new Date(ts);
+    return isNaN(d) ? esc(ts || "") : d.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  };
+  const render = () => {
+    const box = $("#elog-box"), cnt = $("#elog-count");
+    if (!box) return;
+    if (cnt) cnt.textContent = entries.length + " entr" + (entries.length === 1 ? "y" : "ies");
+    if (!entries.length) { box.innerHTML = '<div class="elog-empty">No log entries</div>'; return; }
+    box.innerHTML = entries.map((x) =>
+      '<div class="elog-line"><span class="elog-ts">' + fmtT(x.ts) + '</span>' +
+      '<span class="elog-lvl ' + esc(x.level || "info") + '">' + esc(x.level || "info") + '</span>' +
+      (x.channel ? '<span class="elog-ch">' + esc(x.channel) + "</span>" : "") +
+      '<span class="elog-msg">' + esc(x.msg) + "</span></div>"
+    ).join("");
+    if (follow) box.scrollTop = box.scrollHeight;
+  };
+  const poll = async () => {
+    if (!$("#elog-box")) return;
+    try {
+      const q = new URLSearchParams({ limit: "200", since_seq: String(latestSeq) });
+      if (chFilter) q.set("channel", chFilter);
+      const res = await api("GET", "/api/edges/" + encodeURIComponent(id) + "/logs?" + q.toString());
+      if (typeof res.latest_seq === "number" && res.latest_seq > latestSeq) latestSeq = res.latest_seq;
+      const inc = res.entries || [];
+      if (inc.length) {
+        entries.push(...inc);
+        if (entries.length > 500) entries = entries.slice(-500);
+        // Sync any new channels into filter dropdown
+        const sel = $("#elog-ch");
+        if (sel) {
+          const have = new Set([...sel.options].map((o) => o.value));
+          for (const x of inc) if (x.channel && !have.has(x.channel)) {
+            const opt = document.createElement("option"); opt.value = x.channel; opt.textContent = x.channel; sel.appendChild(opt); have.add(x.channel);
+          }
+        }
+      }
+      render();
+    } catch (err) {
+      const box = $("#elog-box");
+      if (box && !entries.length) box.innerHTML = '<div class="elog-empty">' + esc(err.message) + "</div>";
+    }
+  };
+
+  $("#elog-ch").addEventListener("change", () => { chFilter = $("#elog-ch").value; entries = []; latestSeq = 0; render(); poll(); });
+  $("#elog-follow").addEventListener("click", () => {
+    follow = !follow;
+    const b = $("#elog-follow");
+    b.setAttribute("aria-pressed", String(follow));
+    b.textContent = "Auto-scroll: " + (follow ? "On" : "Paused");
+    if (follow && $("#elog-box")) $("#elog-box").scrollTop = $("#elog-box").scrollHeight;
+  });
+  $("#elog-clear").addEventListener("click", () => { entries = []; render(); });
+  poll();
+  edgeLogsTimer = setInterval(poll, 1500);
+}
+
+async function openRemoteEdgeConfig(id) {
+  let data;
+  try { data = await api("GET", "/api/edges/" + encodeURIComponent(id) + "/config"); }
+  catch (e) { toast(e.message, true); return; }
+
+  const rc = data.desired_config || data.config || { id, relay: {}, channels: [] };
+  const state = {
+    name: rc.name || id,
+    relay: {
+      host: rc.relay?.host || "",
+      srt_port: rc.relay?.srt_port || 9000,
+      api: rc.relay?.api || "",
+      token: "",
+      has_token: !!rc.relay?.has_token,
+    },
+    channels: (rc.channels || []).map((c) => JSON.parse(JSON.stringify(c))),
+    editIdx: -1, // -1 = none, -2 = adding new, >=0 = editing index
+  };
+
+  const bg = modal("Remote Config — " + (rc.name || id),
+    '<div id="rc-root" style="display:flex;flex-direction:column;gap:12px"></div><div class="err" id="rc-err"></div>',
+    '<button class="btn ghost" data-action="close-modal">Cancel</button><button class="btn primary" id="rc-push">Push Config</button>');
+  $(".modal", bg).classList.add("wide");
+
+  const renderRC = () => {
+    const root = $("#rc-root"); if (!root) return;
+    const syncInfo = (data.pending_config_rev > data.applied_config_rev)
+      ? '<span class="badge warn">Pending rev ' + int(data.pending_config_rev) + " (applied rev " + int(data.applied_config_rev) + ")</span>"
+      : '<span class="badge good">Applied rev ' + int(data.applied_config_rev || 0) + "</span>";
+    const errHtml = data.last_remote_config_error ? '<div class="edge-alert">' + esc(data.last_remote_config_error) + "</div>" : "";
+
+    const chListHtml = state.channels.length
+      ? state.channels.map((ch, idx) =>
+          '<div class="rc-ch-row"><div class="rc-ch-info">' +
+          '<span class="badge ' + (ch.enabled !== false ? "good" : "idle") + '">' + (ch.enabled !== false ? "Enabled" : "Disabled") + "</span>" +
+          '<b>' + esc(ch.name || ch.id || ("ch-" + (idx + 1))) + '</b>' +
+          '<span class="mono muted">' + esc(ch.id || "auto") + '</span>' +
+          '<span class="badge">' + esc((ch.role || "receiver").toUpperCase()) + '</span>' +
+          '<span class="badge mono">' + esc(ch.stream || DASH) + '</span>' +
+          '<span class="badge mono">' + esc(ch.profile || "balanced") + (ch.latency_ms ? " · " + int(ch.latency_ms) + " ms" : "") + "</span>" +
+          '</div><div class="rc-ch-acts">' +
+          '<button type="button" class="btn sm" data-rc-toggle="' + idx + '">' + (ch.enabled !== false ? "Disable" : "Enable") + "</button>" +
+          '<button type="button" class="btn sm" data-rc-edit="' + idx + '">' + icon("edit") + "Edit</button>" +
+          '<button type="button" class="btn sm danger" data-rc-del="' + idx + '">' + icon("trash") + "</button>" +
+          "</div></div>"
+        ).join("")
+      : '<div class="empty" style="padding:14px">No channels configured</div>';
+
+    let editorHtml = "";
+    if (state.editIdx !== -1) {
+      const ch = state.editIdx >= 0 ? state.channels[state.editIdx] : { id: "", name: "", enabled: true, role: "receiver", stream: "", passphrase: "", profile: "balanced", latency_ms: 0, output: { mode: "srt", srt_listen: "0.0.0.0:7001" }, input: { mode: "zcam", zcam: { host: "", control: true } }, abr: { enabled: false }, wan: { mode: "single" } };
+      const isRx = (ch.role || "receiver") === "receiver";
+      const om = ch.output?.mode || "srt";
+      const im = ch.input?.mode || "zcam";
+      editorHtml = '<div class="rc-editor" id="rc-ch-ed">' +
+        '<div class="rc-sec-h"><span class="rc-sec-t">' + (state.editIdx >= 0 ? "Edit Channel: " + esc(ch.id) : "Add Channel") + '</span>' +
+        '<button type="button" class="btn sm ghost" id="rc-ed-cancel">Cancel</button></div>' +
+        '<div class="g3">' +
+        '<label class="f">Channel ID<input type="text" class="mono" id="rce-id" value="' + esc(ch.id || "") + '" placeholder="auto from stream"></label>' +
+        '<label class="f">Name<input type="text" id="rce-name" value="' + esc(ch.name || "") + '" placeholder="Camera 1"></label>' +
+        '<label class="rc-inline-check" style="margin-top:16px"><input type="checkbox" id="rce-en"' + (ch.enabled !== false ? " checked" : "") + '><span>Enabled</span></label>' +
+        "</div><div class='g3'>" +
+        '<label class="f">Role<select id="rce-role"><option value="receiver"' + (isRx ? " selected" : "") + '>receiver</option><option value="sender"' + (!isRx ? " selected" : "") + '>sender</option></select></label>' +
+        '<label class="f">Stream<input type="text" class="mono" id="rce-stream" value="' + esc(ch.stream || "") + '" placeholder="cam-1"></label>' +
+        '<label class="f"><span>Passphrase' + (ch.has_passphrase ? '<span class="rc-tag-saved">Saved</span>' : "") + '</span><input type="password" class="mono" id="rce-pass" value="' + esc(ch.passphrase || "") + '" placeholder="' + (ch.has_passphrase ? "Blank keeps saved" : "10-79 chars") + '"></label>' +
+        "</div><div class='g2'>" +
+        '<label class="f">Profile<select id="rce-profile">' + ["ultra_low_latency", "low_latency", "balanced", "high_resilience", "starlink_safe"].map((p) => '<option value="' + p + '"' + ((ch.profile || "balanced") === p ? " selected" : "") + ">" + p + "</option>").join("") + "</select></label>" +
+        '<label class="f">Latency Override (ms)<input type="number" min="0" max="8000" class="mono" id="rce-lat" value="' + esc(ch.latency_ms || "") + '" placeholder="0 = profile default"></label>' +
+        "</div>" +
+        '<div id="rce-rx" class="g2' + (isRx ? "" : " hidden") + '">' +
+        '<label class="f">Output Mode<select id="rce-om"><option value="srt"' + (om === "srt" ? " selected" : "") + '>srt</option><option value="udp"' + (om === "udp" ? " selected" : "") + '>udp</option><option value="decklink"' + (om === "decklink" ? " selected" : "") + '>decklink</option></select></label>' +
+        '<label class="f">Output Target<input type="text" class="mono" id="rce-ot" value="' + esc(om === "udp" ? (ch.output?.udp || "") : om === "decklink" ? (ch.output?.decklink || "") : (ch.output?.srt_listen || "0.0.0.0:7001")) + '" placeholder="0.0.0.0:7001 or 10.0.0.10:5000"></label>' +
+        "</div>" +
+        '<div id="rce-tx" class="g2' + (!isRx ? "" : " hidden") + '">' +
+        '<label class="f">Input Mode<select id="rce-im"><option value="zcam"' + (im === "zcam" ? " selected" : "") + '>zcam</option><option value="lan"' + (im === "lan" ? " selected" : "") + '>lan</option><option value="sdi"' + (im === "sdi" ? " selected" : "") + '>sdi</option></select></label>' +
+        '<label class="f">Input Target / Host<input type="text" class="mono" id="rce-it" value="' + esc(im === "lan" ? (ch.input?.lan?.listen || "udp://0.0.0.0:5000") : im === "sdi" ? (ch.input?.sdi?.decklink || "") : (ch.input?.zcam?.host || "")) + '" placeholder="192.168.1.50 or udp://0.0.0.0:5000"></label>' +
+        "</div>" +
+        '<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn sm primary" id="rc-ed-save">' + (state.editIdx >= 0 ? "Apply Channel" : "Add to List") + "</button></div>" +
+        "</div>";
+    }
+
+    root.innerHTML = errHtml +
+      '<div class="rc-sec"><div class="rc-sec-h"><span class="rc-sec-t">Device Settings</span>' + syncInfo + "</div>" +
+      '<div class="g2">' +
+      '<label class="f">Display Name<input type="text" id="rc-name" value="' + esc(state.name) + '"></label>' +
+      '<label class="f">Relay Host<input type="text" class="mono" id="rc-host" value="' + esc(state.relay.host) + '"></label>' +
+      '<label class="f">SRT Port<input type="number" class="mono" id="rc-port" value="' + esc(state.relay.srt_port) + '"></label>' +
+      '<label class="f">Relay API URL<input type="text" class="mono" id="rc-api" value="' + esc(state.relay.api) + '"></label>' +
+      '<label class="f" style="grid-column:1/-1"><span>Edge Token' + (state.relay.has_token ? '<span class="rc-tag-saved">Saved</span>' : "") + '</span><input type="password" class="mono" id="rc-tok" value="' + esc(state.relay.token) + '" placeholder="' + (state.relay.has_token ? "Blank keeps saved" : "Edge bearer token") + '"></label>' +
+      "</div></div>" +
+      '<div class="rc-sec"><div class="rc-sec-h"><span class="rc-sec-t">Channels (' + state.channels.length + ')</span>' +
+      '<button type="button" class="btn sm primary" id="rc-add-ch">' + icon("plus") + "Add Channel</button></div>" +
+      '<div class="rc-ch-list">' + chListHtml + "</div>" + editorHtml + "</div>";
+
+    const syncDeviceInputs = () => {
+      state.name = $("#rc-name").value.trim();
+      state.relay.host = $("#rc-host").value.trim();
+      state.relay.srt_port = Number($("#rc-port").value) || 9000;
+      state.relay.api = $("#rc-api").value.trim();
+      state.relay.token = $("#rc-tok").value.trim();
+    };
+    for (const sel of ["#rc-name", "#rc-host", "#rc-port", "#rc-api", "#rc-tok"]) {
+      $(sel).addEventListener("input", syncDeviceInputs);
+    }
+    $("#rc-add-ch").addEventListener("click", () => { syncDeviceInputs(); state.editIdx = -2; renderRC(); });
+    root.querySelectorAll("[data-rc-toggle]").forEach((b) => b.addEventListener("click", () => {
+      syncDeviceInputs();
+      const idx = Number(b.dataset.rcToggle);
+      state.channels[idx].enabled = state.channels[idx].enabled === false;
+      renderRC();
+    }));
+    root.querySelectorAll("[data-rc-edit]").forEach((b) => b.addEventListener("click", () => {
+      syncDeviceInputs();
+      state.editIdx = Number(b.dataset.rcEdit);
+      renderRC();
+    }));
+    root.querySelectorAll("[data-rc-del]").forEach((b) => b.addEventListener("click", () => {
+      syncDeviceInputs();
+      const idx = Number(b.dataset.rcDel);
+      state.channels.splice(idx, 1);
+      if (state.editIdx === idx) state.editIdx = -1;
+      else if (state.editIdx > idx) state.editIdx--;
+      renderRC();
+    }));
+    if (state.editIdx !== -1) {
+      $("#rce-role").addEventListener("change", () => {
+        const rx = $("#rce-role").value === "receiver";
+        $("#rce-rx").classList.toggle("hidden", !rx);
+        $("#rce-tx").classList.toggle("hidden", rx);
+      });
+      $("#rc-ed-cancel").addEventListener("click", () => { state.editIdx = -1; renderRC(); });
+      $("#rc-ed-save").addEventListener("click", () => {
+        const role = $("#rce-role").value;
+        const stream = $("#rce-stream").value.trim();
+        if (!stream) { $("#rc-err").textContent = "Stream name is required"; return; }
+        $("#rc-err").textContent = "";
+        const prev = state.editIdx >= 0 ? state.channels[state.editIdx] : {};
+        const ch = {
+          ...prev,
+          id: $("#rce-id").value.trim() || prev.id || stream,
+          name: $("#rce-name").value.trim(),
+          enabled: $("#rce-en").checked,
+          role,
+          stream,
+          passphrase: $("#rce-pass").value,
+          profile: $("#rce-profile").value,
+          latency_ms: Number($("#rce-lat").value) || 0,
+        };
+        if (role === "receiver") {
+          const om = $("#rce-om").value, ot = $("#rce-ot").value.trim();
+          ch.output = { mode: om };
+          if (om === "srt") ch.output.srt_listen = ot;
+          else if (om === "udp") ch.output.udp = ot;
+          else ch.output.decklink = ot;
+        } else {
+          const im = $("#rce-im").value, it = $("#rce-it").value.trim();
+          ch.input = { mode: im };
+          if (im === "zcam") ch.input.zcam = { host: it, control: true };
+          else if (im === "lan") ch.input.lan = { listen: it };
+          else ch.input.sdi = { device: "decklink", decklink: it };
+        }
+        if (state.editIdx >= 0) state.channels[state.editIdx] = ch;
+        else state.channels.push(ch);
+        state.editIdx = -1;
+        renderRC();
+      });
+    }
+  };
+
+  renderRC();
+  $("#rc-push").addEventListener("click", async () => {
+    const errEl = $("#rc-err");
+    errEl.textContent = "";
+    const btn = $("#rc-push");
+    btn.disabled = true;
+    try {
+      const payload = {
+        id,
+        name: state.name,
+        relay: { host: state.relay.host, srt_port: state.relay.srt_port, api: state.relay.api, token: state.relay.token },
+        channels: state.channels.map((c) => {
+          const cp = { ...c };
+          delete cp.has_passphrase;
+          return cp;
+        }),
+      };
+      const res = await api("PUT", "/api/edges/" + encodeURIComponent(id) + "/config", payload);
+      const edge = edgeById(id);
+      if (edge && res.pending_config_rev) edge.pending_config_rev = res.pending_config_rev;
+      closeModal();
+      toast("Queued remote config rev " + res.pending_config_rev + " for " + id);
+      update();
+    } catch (e) {
+      errEl.textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 }
 
 // ---------- modals: create/delete stream, edge config, preset ----------
@@ -727,6 +1086,10 @@ document.addEventListener("click", async (ev) => {
   else if (a === "apply-preset") openPreset(t.dataset.stream, t.dataset.preset);
   else if (a === "preset-confirm") { t.disabled = true; await pushEdge(t.dataset.edge, { preset: t.dataset.preset }, "#pr-err"); t.disabled = false; }
   else if (a === "edge-config") openEdgeConfig(t.dataset.id);
+  else if (a === "edge-remote-config") openRemoteEdgeConfig(t.dataset.id);
+  else if (a === "edge-logs") openEdgeLogs(t.dataset.id);
+  else if (a === "edge-reconnect") reconnectEdge(t.dataset.id, "");
+  else if (a === "edge-ch-reconnect") reconnectEdge(t.dataset.id, t.dataset.ch);
   else if (a === "ec-submit") submitEdgeConfig();
 });
 document.addEventListener("change", async (ev) => {
