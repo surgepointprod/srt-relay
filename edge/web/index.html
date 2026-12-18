@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>srt-edge</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -13,372 +14,356 @@
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
         <svg class="i" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/>
-          <path d="M7.8 8.4a6 6 0 0 0 0 7.2M16.2 8.4a6 6 0 0 1 0 7.2"/>
-          <path d="M4.9 5.6a10 10 0 0 0 0 12.8M19.1 5.6a10 10 0 0 1 0 12.8"/>
+          <circle cx="12" cy="13" r="2.2" fill="currentColor" stroke="none"/>
+          <path d="M8.2 9.4a5.6 5.6 0 0 1 7.6 0"/>
+          <path d="M5.4 6.6a9.6 9.6 0 0 1 13.2 0"/>
+          <path d="M6.5 18.5 10 15M17.5 18.5 14 15"/>
         </svg>
       </div>
       <span class="brand-title">srt-edge</span>
       <span id="hdr-meta" class="brand-meta mono"></span>
     </div>
     <div class="topbar-actions">
+      <span id="hdr-hb" class="badge idle"><span>Heartbeat —</span></span>
+      <span id="hdr-uptime" class="pill mono">—</span>
       <span id="hdr-badge" class="badge idle"><span class="dot"></span><span>Loading</span></span>
-      <button id="btn-reconnect" type="button" class="btn sm" title="Restart SRT worker with saved config">
+      <button id="btn-reconnect-all" type="button" class="btn sm" title="Reconnect all enabled channels">
         <svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>Reconnect</span>
+        <span>Reconnect All</span>
       </button>
     </div>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="panel" aria-label="Live Status">
+  <div id="global-err" class="alert hidden" role="alert">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+    <span id="global-err-text"></span>
+  </div>
+
+  <!-- Channels Panel -->
+  <section class="panel" aria-label="Channels">
     <div class="panel-h">
       <div class="panel-title">
         <svg class="i" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-        <span>Live Status</span>
+        <span>Channels</span>
       </div>
       <div class="panel-meta">
-        <span id="st-hb" class="mono">Heartbeat —</span>
-        <span id="st-uptime" class="mono">Uptime —</span>
-        <span id="st-starts" class="mono">Starts —</span>
+        <span id="ch-summary" class="mono">0 channels</span>
+        <button id="btn-add-channel" type="button" class="btn sm primary">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Add Channel</span>
+        </button>
       </div>
     </div>
     <div class="panel-b">
-      <div class="status-summary">
-        <div class="kv">
-          <span class="k">Connection</span>
-          <span id="st-conn" class="v">—</span>
-        </div>
-        <div class="kv">
-          <span class="k">Stream</span>
-          <span id="st-stream" class="v mono">—</span>
-        </div>
-        <div class="kv">
-          <span class="k">Relay</span>
-          <span id="st-relay" class="v mono">—</span>
-        </div>
-        <div class="kv">
-          <span class="k">Role</span>
-          <span id="st-role" class="v">—</span>
-        </div>
-      </div>
-
-      <div class="metrics">
-        <div id="m-rtt" class="metric">
-          <span class="mk">RTT</span>
-          <span class="mv num">—<small>ms</small></span>
-        </div>
-        <div id="m-bitrate" class="metric">
-          <span class="mk">Bitrate</span>
-          <span class="mv num">—<small>Mbps</small></span>
-        </div>
-        <div id="m-loss" class="metric">
-          <span class="mk">Loss</span>
-          <span class="mv num">—<small>%</small></span>
-        </div>
-        <div id="m-retrans" class="metric">
-          <span class="mk">Retransmits</span>
-          <span class="mv num">—</span>
-        </div>
-        <div id="m-buf" class="metric">
-          <span class="mk">Buffer / Lat</span>
-          <span class="mv num">—<small>ms</small></span>
-        </div>
-        <div id="m-links" class="metric">
-          <span class="mk">Links</span>
-          <span class="mv num">—</span>
-        </div>
-      </div>
-
-      <div id="st-output-wrap" class="output-bar hidden">
-        <span class="ok">Output</span>
-        <span id="st-output-mode" class="pill">SRT</span>
-        <code id="st-output-url"></code>
-        <button id="btn-copy-output" type="button" class="btn sm" title="Copy output URL">
-          <svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          <span>Copy</span>
-        </button>
-      </div>
-
-      <div id="st-error" class="alert hidden" role="alert">
-        <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-        <span id="st-error-text"></span>
-      </div>
+      <div id="ch-list" class="ch-list"></div>
     </div>
   </section>
 
-  <section class="panel" aria-label="Configuration">
+  <!-- Device Settings Panel -->
+  <section class="panel" aria-label="Device Settings">
     <div class="panel-h">
       <div class="panel-title">
         <svg class="i" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-        <span>Edge Configuration</span>
+        <span>Device Settings</span>
       </div>
       <div class="panel-meta">
+        <span id="cfg-rev" class="pill mono">rev 0</span>
         <span id="cfg-path" class="mono"></span>
       </div>
     </div>
-
-    <form id="cfg-form" class="panel-b" autocomplete="off" novalidate>
-      <div class="form-sections">
-        <div class="sec">
-          <div class="sec-h"><span class="sec-t">Identity &amp; Role</span></div>
-          <div class="grid-3">
-            <label class="f">
-              <span class="fl">Edge ID</span>
-              <input id="f-id" type="text" class="mono" placeholder="trailer-rx1" spellcheck="false">
+    <div class="panel-b">
+      <form id="dev-form" autocomplete="off">
+        <div class="grid-2" style="margin-bottom:12px">
+          <div class="f">
+            <label class="fl" for="dev-id"><span>Edge ID</span></label>
+            <input id="dev-id" class="in mono" placeholder="trailer-pve-rx1">
+          </div>
+          <div class="f">
+            <label class="fl" for="dev-name"><span>Display Name</span></label>
+            <input id="dev-name" class="in" placeholder="Trailer PVE Receiver">
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="f">
+            <label class="fl" for="relay-host"><span>Relay Host</span></label>
+            <input id="relay-host" class="in mono" placeholder="3.20.52.16">
+          </div>
+          <div class="f">
+            <label class="fl" for="relay-port"><span>SRT Port</span></label>
+            <input id="relay-port" type="number" min="1" max="65535" class="in mono" placeholder="9000">
+          </div>
+          <div class="f">
+            <label class="fl" for="relay-api"><span>Relay API URL</span></label>
+            <input id="relay-api" class="in mono" placeholder="http://3.20.52.16">
+          </div>
+          <div class="f">
+            <label class="fl" for="relay-token">
+              <span>Edge Token</span>
+              <span id="tag-token-saved" class="tag-saved hidden">Saved</span>
             </label>
-            <label class="f">
-              <span class="fl">Display Name</span>
-              <input id="f-name" type="text" placeholder="Trailer Receiver 1">
-            </label>
-            <div class="f">
-              <span class="fl">Role</span>
-              <div class="seg" role="group" aria-label="Edge Role">
-                <button id="role-receiver" type="button" data-role="receiver" class="active">Receiver</button>
-                <button id="role-sender" type="button" data-role="sender">Sender</button>
-              </div>
+            <div class="secret-wrap">
+              <input id="relay-token" type="password" class="in mono" placeholder="Edge bearer token">
+              <button type="button" class="secret-eye" data-eye="relay-token" aria-label="Show or hide token">
+                <svg class="i" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
           </div>
         </div>
 
-        <div class="sec">
-          <div class="sec-h"><span class="sec-t">AWS Relay</span></div>
-          <div class="grid-4">
-            <label class="f">
-              <span class="fl">Relay Host</span>
-              <input id="f-relay-host" type="text" class="mono" placeholder="3.20.52.16" spellcheck="false">
-            </label>
-            <label class="f">
-              <span class="fl">SRT Port</span>
-              <input id="f-relay-port" type="number" class="mono" min="1" max="65535" placeholder="9000">
-            </label>
-            <label class="f">
-              <span class="fl">Relay API URL</span>
-              <input id="f-relay-api" type="text" class="mono" placeholder="http://3.20.52.16" spellcheck="false">
-            </label>
-            <label class="f">
-              <span class="fl">
-                <span>Edge Token</span>
-                <span id="tag-token" class="tag-saved hidden">Saved</span>
-              </span>
-              <div class="secret-wrap">
-                <input id="f-relay-token" type="password" class="mono" placeholder="Paste edge token" autocomplete="new-password">
-                <button type="button" class="secret-toggle" data-toggle-secret="f-relay-token" aria-label="Toggle token visibility" title="Show / hide">
-                  <svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                </button>
-              </div>
-            </label>
-          </div>
+        <div id="dev-err" class="alert hidden" style="margin-top:12px" role="alert">
+          <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+          <span id="dev-err-text"></span>
         </div>
 
-        <div class="sec">
-          <div class="sec-h"><span class="sec-t">Stream &amp; SRT</span></div>
-          <div class="grid-4">
-            <label class="f">
-              <span class="fl">Stream Name</span>
-              <input id="f-stream" type="text" class="mono" placeholder="cam-a" spellcheck="false">
-            </label>
-            <label class="f">
-              <span class="fl">
-                <span>Passphrase</span>
-                <span id="tag-passphrase" class="tag-saved hidden">Saved</span>
-              </span>
-              <div class="secret-wrap">
-                <input id="f-passphrase" type="password" class="mono" placeholder="Optional (10-79 chars)" autocomplete="new-password">
-                <button type="button" class="secret-toggle" data-toggle-secret="f-passphrase" aria-label="Toggle passphrase visibility" title="Show / hide">
-                  <svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                </button>
-              </div>
-            </label>
-            <label class="f">
-              <span class="fl">SRT Profile</span>
-              <select id="f-srt-profile">
-                <option value="ultra_low_latency">ultra_low_latency</option>
-                <option value="balanced">balanced</option>
-                <option value="high_resilience">high_resilience</option>
-                <option value="starlink_emergency">starlink_emergency</option>
-              </select>
-            </label>
-            <label class="f">
-              <span class="fl">Latency (ms)</span>
-              <input id="f-srt-latency" type="number" class="mono" min="0" max="8000" placeholder="Profile default">
-            </label>
-          </div>
-        </div>
+        <div id="test-results" class="checks hidden"></div>
 
-        <div id="sec-receiver" class="sec">
-          <div class="sec-h"><span class="sec-t">Receiver Output</span></div>
-          <div class="grid-3">
-            <label class="f">
-              <span class="fl">Output Mode</span>
-              <select id="f-out-mode">
-                <option value="srt">SRT Listener</option>
-                <option value="udp">UDP Push</option>
-                <option value="decklink">DeckLink SDI</option>
-              </select>
-            </label>
-            <label id="wrap-out-srt" class="f">
-              <span class="fl">SRT Listen Address</span>
-              <input id="f-out-srt" type="text" class="mono" placeholder="0.0.0.0:7001" spellcheck="false">
-            </label>
-            <label id="wrap-out-udp" class="f hidden">
-              <span class="fl">UDP Target (host:port)</span>
-              <input id="f-out-udp" type="text" class="mono" placeholder="127.0.0.1:5000" spellcheck="false">
-            </label>
-            <label id="wrap-out-decklink" class="f hidden">
-              <span class="fl">DeckLink Device</span>
-              <input id="f-out-decklink" type="text" placeholder="DeckLink Mini Monitor 4K">
-            </label>
-          </div>
-        </div>
-
-        <div id="sec-sender" class="sec hidden">
-          <div class="sec-h"><span class="sec-t">Sender Input</span></div>
-          <div class="grid-3">
-            <label class="f">
-              <span class="fl">Input Mode</span>
-              <select id="f-in-mode">
-                <option value="zcam">Z CAM</option>
-                <option value="lan">LAN Listen</option>
-                <option value="sdi">SDI / Capture</option>
-              </select>
-            </label>
-            <label id="wrap-zcam-host" class="f">
-              <span class="fl">Z CAM IP / Host</span>
-              <input id="f-zcam-host" type="text" class="mono" placeholder="192.168.1.50" spellcheck="false">
-            </label>
-            <label id="wrap-zcam-rtsp" class="f">
-              <span class="fl">RTSP URL Override</span>
-              <input id="f-zcam-rtsp" type="text" class="mono" placeholder="rtsp://<host>/live_stream" spellcheck="false">
-            </label>
-            <label id="wrap-lan-listen" class="f hidden">
-              <span class="fl">LAN Listen URL</span>
-              <input id="f-lan-listen" type="text" class="mono" placeholder="srt://0.0.0.0:5001" spellcheck="false">
-            </label>
-          </div>
-
-          <div id="wrap-zcam-abr" class="grid-4">
-            <label class="chk">
-              <input id="f-zcam-control" type="checkbox" checked>
-              <span>HTTP Camera Control</span>
-            </label>
-            <label class="chk">
-              <input id="f-abr-enabled" type="checkbox">
-              <span>Adaptive Bitrate (ABR)</span>
-            </label>
-            <label class="f">
-              <span class="fl">ABR Min (kbps)</span>
-              <input id="f-abr-min" type="number" class="mono" min="0" placeholder="2000">
-            </label>
-            <label class="f">
-              <span class="fl">ABR Max (kbps)</span>
-              <input id="f-abr-max" type="number" class="mono" min="0" placeholder="12000">
-            </label>
-          </div>
-
-          <div id="wrap-sdi" class="grid-4 hidden">
-            <label class="f">
-              <span class="fl">Capture Device</span>
-              <select id="f-sdi-device">
-                <option value="decklink">decklink</option>
-                <option value="v4l2">v4l2</option>
-                <option value="test">test</option>
-              </select>
-            </label>
-            <label class="f">
-              <span class="fl">DeckLink / V4L2</span>
-              <input id="f-sdi-target" type="text" class="mono" placeholder="DeckLink Mini Recorder">
-            </label>
-            <label class="f">
-              <span class="fl">Codec</span>
-              <select id="f-sdi-codec">
-                <option value="h264">h264</option>
-                <option value="hevc">hevc</option>
-              </select>
-            </label>
-            <label class="f">
-              <span class="fl">HW Accel</span>
-              <select id="f-sdi-hwaccel">
-                <option value="none">none</option>
-                <option value="vaapi">vaapi</option>
-                <option value="nvenc">nvenc</option>
-                <option value="qsv">qsv</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="sec-h" style="margin-top:6px">
-            <span class="sec-t">Multi-WAN</span>
-            <button id="btn-add-wan" type="button" class="btn sm">
-              <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Add Link</span>
+        <div class="form-actions">
+          <span id="dev-dirty" class="muted mono" style="font-size:12px"></span>
+          <div class="action-group">
+            <button id="btn-test" type="button" class="btn">
+              <svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Test Connection</span>
+            </button>
+            <button id="btn-save-dev" type="submit" class="btn primary">
+              <svg class="i" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+              <span>Save Device Settings</span>
             </button>
           </div>
-          <div class="grid-4">
-            <label class="f">
-              <span class="fl">WAN Mode</span>
-              <select id="f-wan-mode">
-                <option value="single">single</option>
-                <option value="broadcast">broadcast</option>
-                <option value="backup">backup</option>
-                <option value="srtla">srtla</option>
-              </select>
-            </label>
-            <label id="wrap-srtla-port" class="f hidden">
-              <span class="fl">Relay SRTLA Port</span>
-              <input id="f-relay-srtla-port" type="number" class="mono" min="1" max="65535" placeholder="5000">
-            </label>
-            <label id="wrap-srtla-local" class="f hidden">
-              <span class="fl">Local SRTLA Port</span>
-              <input id="f-wan-srtla-local" type="number" class="mono" min="1" max="65535" placeholder="5001">
-            </label>
-            <label id="wrap-srtla-ips" class="f hidden">
-              <span class="fl">SRTLA IPs File</span>
-              <input id="f-wan-srtla-ips" type="text" class="mono" placeholder="/etc/srt-edge/srtla_ips.txt" spellcheck="false">
-            </label>
-          </div>
-
-          <div id="wan-links-wrap" class="wan-links hidden">
-            <div class="wan-head">
-              <span>Interface</span>
-              <span>Source IP</span>
-              <span>Weight</span>
-              <span>Target Override</span>
-              <span></span>
-            </div>
-            <div id="wan-links-list" class="wan-links"></div>
-          </div>
         </div>
-      </div>
-
-      <div id="test-results" class="test-results hidden" aria-live="polite"></div>
-
-      <div class="form-actions">
-        <div class="form-actions-left">
-          <button id="btn-reload" type="button" class="btn ghost sm">Reload Saved</button>
-          <span id="form-feedback" class="feedback" role="status" aria-live="polite"></span>
-        </div>
-        <div class="form-actions-right">
-          <button id="btn-test" type="button" class="btn">
-            <svg class="i" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
-            <span>Test Connection</span>
-          </button>
-          <button id="btn-save" type="submit" class="btn primary">
-            <svg class="i" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-            <span>Save &amp; Connect</span>
-          </button>
-        </div>
-      </div>
-    </form>
+      </form>
+    </div>
   </section>
 
-  <footer class="foot">
-    <span id="foot-ver" class="mono"></span>
-    <span id="foot-poll" class="mono"></span>
-  </footer>
+  <!-- Live Logs Panel -->
+  <section class="panel" aria-label="Live Logs">
+    <div class="panel-h">
+      <div class="panel-title">
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>Live Logs</span>
+      </div>
+      <div class="log-controls">
+        <select id="log-ch-filter" class="in mono" aria-label="Filter logs by channel">
+          <option value="">All channels</option>
+        </select>
+        <button id="btn-log-follow" type="button" class="btn sm" aria-pressed="true">Auto-scroll: On</button>
+        <button id="btn-log-clear" type="button" class="btn sm">Clear</button>
+      </div>
+    </div>
+    <div class="panel-b">
+      <div id="log-box" class="log-box" role="log" aria-live="polite">
+        <div class="log-empty">No log entries</div>
+      </div>
+    </div>
+  </section>
 </main>
 
+<!-- Add / Edit Channel Modal -->
+<div id="ch-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ch-modal-title">
+  <div class="modal">
+    <div class="modal-h">
+      <span id="ch-modal-title" class="modal-t">Add Channel</span>
+      <button id="btn-modal-close" type="button" class="btn icon ghost" aria-label="Close">
+        <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="ch-form" class="modal-b" autocomplete="off">
+      <div class="grid-3">
+        <div class="f">
+          <label class="fl" for="ch-id"><span>Channel ID</span></label>
+          <input id="ch-id" class="in mono" placeholder="auto from stream">
+        </div>
+        <div class="f">
+          <label class="fl" for="ch-name"><span>Display Name</span></label>
+          <input id="ch-name" class="in" placeholder="Camera 1">
+        </div>
+        <div class="f">
+          <span class="fl"><span>State</span></span>
+          <label class="check-row"><input id="ch-enabled" type="checkbox" checked><span>Enabled</span></label>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="f">
+          <span class="fl"><span>Role</span></span>
+          <div class="seg" role="radiogroup" aria-label="Channel role">
+            <button type="button" data-role="receiver" class="active">Receiver</button>
+            <button type="button" data-role="sender">Sender</button>
+          </div>
+        </div>
+        <div class="f">
+          <label class="fl" for="ch-stream"><span>Stream Name</span></label>
+          <input id="ch-stream" class="in mono" required placeholder="cam-1">
+        </div>
+        <div class="f">
+          <label class="fl" for="ch-pass">
+            <span>Passphrase</span>
+            <span id="tag-ch-pass-saved" class="tag-saved hidden">Saved</span>
+          </label>
+          <div class="secret-wrap">
+            <input id="ch-pass" type="password" class="in mono" placeholder="10-79 chars">
+            <button type="button" class="secret-eye" data-eye="ch-pass" aria-label="Show or hide passphrase">
+              <svg class="i" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="f">
+          <label class="fl" for="ch-profile"><span>SRT Profile</span></label>
+          <select id="ch-profile" class="in">
+            <option value="ultra_low_latency">ultra_low_latency</option>
+            <option value="low_latency">low_latency</option>
+            <option value="balanced" selected>balanced</option>
+            <option value="high_resilience">high_resilience</option>
+            <option value="starlink_safe">starlink_safe</option>
+          </select>
+        </div>
+        <div class="f">
+          <label class="fl" for="ch-latency"><span>Latency Override (ms)</span></label>
+          <input id="ch-latency" type="number" min="0" max="8000" class="in mono" placeholder="0 = profile default">
+        </div>
+      </div>
+
+      <!-- Receiver Output -->
+      <div id="sec-rx" class="subsec">
+        <div class="subsec-t"><span>Receiver Output</span></div>
+        <div class="grid-2">
+          <div class="f">
+            <label class="fl" for="out-mode"><span>Output Mode</span></label>
+            <select id="out-mode" class="in">
+              <option value="srt">SRT Listener</option>
+              <option value="udp">UDP Push</option>
+              <option value="decklink">DeckLink SDI</option>
+            </select>
+          </div>
+          <div id="out-srt-wrap" class="f">
+            <label class="fl" for="out-srt"><span>SRT Listen Address</span></label>
+            <input id="out-srt" class="in mono" placeholder="0.0.0.0:7001">
+          </div>
+          <div id="out-udp-wrap" class="f hidden">
+            <label class="fl" for="out-udp"><span>UDP Target</span></label>
+            <input id="out-udp" class="in mono" placeholder="10.19.69.140:5000">
+          </div>
+          <div id="out-dl-wrap" class="f hidden">
+            <label class="fl" for="out-dl"><span>DeckLink Device</span></label>
+            <input id="out-dl" class="in mono" placeholder="DeckLink Duo (1)">
+          </div>
+        </div>
+      </div>
+
+      <!-- Sender Input -->
+      <div id="sec-tx" class="subsec hidden">
+        <div class="subsec-t"><span>Sender Input</span></div>
+        <div class="grid-3">
+          <div class="f">
+            <label class="fl" for="in-mode"><span>Input Mode</span></label>
+            <select id="in-mode" class="in">
+              <option value="zcam">Z CAM</option>
+              <option value="lan">LAN Ingest</option>
+              <option value="sdi">SDI / Capture</option>
+            </select>
+          </div>
+          <div id="in-zcam-host-wrap" class="f">
+            <label class="fl" for="in-zcam-host"><span>Z CAM Host</span></label>
+            <input id="in-zcam-host" class="in mono" placeholder="192.168.1.50">
+          </div>
+          <div id="in-zcam-rtsp-wrap" class="f">
+            <label class="fl" for="in-zcam-rtsp"><span>RTSP Override</span></label>
+            <input id="in-zcam-rtsp" class="in mono" placeholder="rtsp://192.168.1.50/live_stream">
+          </div>
+          <div id="in-lan-wrap" class="f hidden" style="grid-column:span 2">
+            <label class="fl" for="in-lan-listen"><span>LAN Listen URL</span></label>
+            <input id="in-lan-listen" class="in mono" placeholder="udp://0.0.0.0:5000">
+          </div>
+        </div>
+        <div id="in-zcam-ctrl-wrap" class="grid-4">
+          <label class="check-row"><input id="in-zcam-ctrl" type="checkbox" checked><span>Z CAM HTTP Control</span></label>
+          <label class="check-row"><input id="abr-enabled" type="checkbox"><span>ABR Enabled</span></label>
+          <div class="f">
+            <label class="fl" for="abr-min"><span>ABR Min (kbps)</span></label>
+            <input id="abr-min" type="number" min="0" class="in mono" placeholder="1500">
+          </div>
+          <div class="f">
+            <label class="fl" for="abr-max"><span>ABR Max (kbps)</span></label>
+            <input id="abr-max" type="number" min="0" class="in mono" placeholder="8000">
+          </div>
+        </div>
+        <div id="in-sdi-wrap" class="grid-3 hidden">
+          <div class="f">
+            <label class="fl" for="sdi-dev"><span>Capture Source</span></label>
+            <select id="sdi-dev" class="in">
+              <option value="decklink">decklink</option>
+              <option value="v4l2">v4l2</option>
+              <option value="test">test</option>
+            </select>
+          </div>
+          <div class="f">
+            <label class="fl" for="sdi-dl"><span>DeckLink / V4L2</span></label>
+            <input id="sdi-dl" class="in mono" placeholder="DeckLink Mini Recorder">
+          </div>
+          <div class="f">
+            <label class="fl" for="sdi-codec"><span>Codec</span></label>
+            <select id="sdi-codec" class="in">
+              <option value="h264">h264</option>
+              <option value="hevc">hevc</option>
+            </select>
+          </div>
+          <div class="f">
+            <label class="fl" for="sdi-hw"><span>HW Accel</span></label>
+            <select id="sdi-hw" class="in">
+              <option value="none">none</option>
+              <option value="vaapi">vaapi</option>
+              <option value="nvenc">nvenc</option>
+              <option value="qsv">qsv</option>
+            </select>
+          </div>
+          <div class="f">
+            <label class="fl" for="sdi-fps"><span>FPS</span></label>
+            <input id="sdi-fps" type="number" step="0.01" class="in mono" placeholder="59.94">
+          </div>
+          <div class="f">
+            <label class="fl" for="sdi-gop"><span>GOP (s)</span></label>
+            <input id="sdi-gop" type="number" step="0.1" class="in mono" placeholder="0.5">
+          </div>
+        </div>
+      </div>
+
+      <!-- Multi-WAN -->
+      <div class="subsec">
+        <div class="subsec-t">
+          <span>Multi-WAN</span>
+          <button id="btn-add-wan" type="button" class="btn sm hidden">Add Link</button>
+        </div>
+        <div class="grid-2">
+          <div class="f">
+            <label class="fl" for="wan-mode"><span>WAN Mode</span></label>
+            <select id="wan-mode" class="in">
+              <option value="single">single</option>
+              <option value="broadcast">broadcast</option>
+              <option value="backup">backup</option>
+              <option value="srtla">srtla (sender only)</option>
+            </select>
+          </div>
+        </div>
+        <div id="wan-links" class="hidden" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+
+      <div id="modal-err" class="alert hidden" role="alert">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        <span id="modal-err-text"></span>
+      </div>
+    </form>
+    <div class="modal-f">
+      <button id="btn-modal-cancel" type="button" class="btn">Cancel</button>
+      <button id="btn-modal-save" type="submit" form="ch-form" class="btn primary">Save Channel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>
