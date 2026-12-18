@@ -84,6 +84,8 @@ Flow:
 | `public_host` | string | host used in device URLs (`RELAY_PUBLIC_HOST`, else the request Host) |
 | `auth_enabled` | bool | |
 | `relay_latency_ms` | int | listener latency floor; callers may request more (SRT uses max of both sides) |
+| `fixed_port_min` | int | lowest allowed `publish_port`/`play_port` when creating a stream: 1024 |
+| `fixed_port_max` | int | highest allowed `publish_port`/`play_port`: 65535. The shared `srt_port` itself is refused, and a port already used by another stream is refused (400). Which ports are actually reachable from the internet depends on the AWS security group (Terraform opens UDP 9001-9100 by default) |
 | `presets` | Preset[] | optimizer profiles, see section 6 |
 | `default_profile` | string | `"ultra_low_latency"` |
 | `thresholds` | object | `burst_loss_pct` 3, `rtt_spike_ms` 60, `high_rtt_ms` 150, `high_jitter_ms` 20, `sustained_loss_pct` 1 |
@@ -98,7 +100,7 @@ Request (StreamDef; only `name` required):
 | `passphrase` | string | optional, 10-79 chars; enables AES on both legs (callers must use the same passphrase) |
 | `latency_ms` | int | optional per-stream override, 0 = use profile |
 | `profile` | string | optional, one of the preset ids or `custom`; default `ultra_low_latency` |
-| `publish_port` / `play_port` | int | optional dedicated UDP listener ports for devices that cannot send a Stream ID; must be in the allowed range opened in the AWS security group (see deploy/aws) |
+| `publish_port` / `play_port` | int | optional dedicated UDP listener ports for devices that cannot send a Stream ID; `fixed_port_min`..`fixed_port_max` from `/api/info` (1024-65535), not the shared `srt_port`, not already used by another stream; open the port in the AWS security group (Terraform opens UDP 9001-9100) |
 
 Responses: 201 + StreamView (section 5); 409 `{"error":"stream already exists"}`; 400 with one of
 `invalid stream name (letters, digits, . _ -; max 63)`, `SRT passphrase must be 10-79 characters`, `latency out of range`,
@@ -162,7 +164,7 @@ Explicit field values in the same request override the preset; any manual change
 Response: the new desired EdgeConfig with `version` incremented. The edge picks it up on its next heartbeat (default every 1 s),
 reconnects SRT with the new options where needed, and echoes the version in `config.version`; `pending` turns false.
 Errors (400): `unknown edge "id"`, `unknown preset "x"`, `latency must be 20-20000 ms`, `overhead bandwidth must be 5-100%`,
-`ABR needs 100 <= min <= max <= 200000 kbps`, `multi-WAN mode must be single, broadcast, backup or srtla`,
+`ABR needs 100 <= min <= max <= 200000 kbps` (only when `abr.enabled` is true; a disabled ABR accepts `min_kbps`/`max_kbps` of 0, and rejects negative values or max above 200000 with `ABR min/max must be 0-200000 kbps`), `multi-WAN mode must be single, broadcast, backup or srtla`,
 `edge reports N WAN link(s); multi-WAN needs 2+`, FEC validation errors, and
 `FEC is not supported on broadcast groups (libsrt 1.5.7); broadcast duplication already recovers loss`.
 
@@ -188,6 +190,7 @@ edge id (same rules as stream names). Not for browsers.
 | `downlinks` | ConnView[] | subscribers (AWS -> trailer decoders/D300). `[]` when none |
 | `latency_paths` | LatencyPath[] | one per subscriber while a publisher is connected |
 | `health` | string | worst of all legs: `idle` / `good` / `warn` / `crit` |
+| `edges` | string[] | ids of edge agents that report this stream and sent a heartbeat in the last 5 s, sorted; `[]` when none |
 
 ### ConnView (one SRT leg)
 
@@ -203,7 +206,7 @@ edge id (same rules as stream names). Not for browsers.
 | `connected_at` | ms | |
 | `uptime_s` | int | |
 | `latency_ms` | int | negotiated TSBPD latency (SRTO_RCVLATENCY / PEERLATENCY) |
-| `fec` | string | negotiated packet filter, `""` = ARQ only |
+| `fec` | string | negotiated packet filter in canonical order `fec,cols:N,rows:N,layout:L,arq:A`, `""` = ARQ only (see FEC string order below) |
 | `encrypted` | bool | |
 | `peer_version` | string | caller's libsrt version |
 | `sample` | Sample or null | latest 1 s sample (null until the first second has elapsed) |
@@ -341,6 +344,12 @@ Presets (`GET /api/info` `presets`):
 | `abr` | ABRStatus? | see below |
 | `tailscale` | `{installed, backend_state?, ips?, dns_name?}` | |
 | `config` | EdgeConfig | config the edge is running now |
+
+FEC string order: libsrt returns `SRTO_PACKETFILTER` in its own parameter order (e.g. `fec,arq:always,cols:8,layout:staircase,rows:4`).
+The relay and the edge normalize every `fec` they read back from libsrt (`uplink.fec`, `downlinks[].fec`, edge `srt.fec`) to the canonical
+order `fec,cols:N,rows:N,layout:L,arq:A`, the same order used by `config.fec`, presets and `POST /api/edges/{id}/config`, so the strings can be
+compared directly. While `multi_wan` is `broadcast`, the edge reports `config.fec: ""` (broadcast groups run without FEC), matching `srt.fec`.
+The captured examples in `docs/examples/` show the normalized order.
 
 SRTStatus: `group` (`broadcast`/`backup`/`srtla`/absent = single), `members` (LinkStatus[]), `wan_links`, `connected`,
 `state`, `relay` (target), `latency_ms`, `fec`, `encrypted`, `reconnects`, `last_error?`, `sample?` (Sample from the

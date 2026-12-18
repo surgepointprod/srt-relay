@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>srt-edge — Local Setup &amp; Multi-Stream Control</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --bg: #0f1318; --card: #171d26; --card2: #1c2430; --border: #283244;
+    --text: #e6edf3; --muted: #8b98a9; --accent: #3b82f6;
+    --ok: #22c55e; --warn: #eab308; --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  h2 { margin: 0 0 12px; font-size: 15px; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 13px; font-size: 13px; font-weight: 500; cursor: pointer; }
+  button.sec { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
+  button.danger { background: #7f1d1d; color: #fecaca; }
+  button.sm { padding: 5px 9px; font-size: 12px; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .b-connected { background: rgba(34,197,94,.16); color: var(--ok); }
+  .b-connecting, .b-degraded { background: rgba(234,179,8,.16); color: var(--warn); }
+  .b-error { background: rgba(239,68,68,.16); color: var(--err); }
+  .b-unconfigured, .b-disabled { background: rgba(139,152,169,.16); color: var(--muted); }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .meta b { color: var(--text); font-weight: 500; }
+  .ch-list { display: flex; flex-direction: column; gap: 10px; }
+  .ch-item { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .ch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .ch-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .ch-stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ch-err { color: var(--err); font-size: 12px; margin-top: 6px; }
+  .msg { font-size: 13px; margin-top: 10px; padding: 8px 10px; border-radius: 6px; display: none; }
+  .msg.ok { display: block; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.3); color: #86efac; }
+  .msg.err { display: block; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); color: #fca5a5; }
+  .logs { background: #0a0d12; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 240px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .log-line { white-space: pre-wrap; word-break: break-word; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
+  .log-ts { color: var(--muted); margin-right: 6px; }
+  .log-ch { color: #93c5fd; margin-right: 6px; }
+  .log-info { color: var(--text); }
+  .log-warn { color: var(--warn); }
+  .log-error { color: #fca5a5; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+    <div>
+      <h1 id="title">srt-edge</h1>
+      <div class="sub" id="subtitle">Local setup, multi-stream channels &amp; live logs</div>
+    </div>
+    <div class="btns">
+      <span id="devBadge" class="badge b-unconfigured">loading</span>
+      <button class="sec sm" onclick="reconnectAll()">Reconnect all</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Device &amp; Relay Connection</span><span id="hbInfo" style="font-size:12px;color:var(--muted)"></span></h2>
+    <div class="row">
+      <div><label>Edge ID</label><input id="f_id" placeholder="trailer-pve-rx1"></div>
+      <div><label>Display Name</label><input id="f_name" placeholder="Trailer PVE receiver"></div>
+      <div><label>Relay Host (IP or hostname)</label><input id="f_host" placeholder="3.20.52.16"></div>
+      <div><label>Relay SRT Port</label><input id="f_port" type="number" value="9000"></div>
+    </div>
+    <div class="row">
+      <div><label>Relay API URL (for AWS GUI &amp; remote config)</label><input id="f_api" placeholder="http://3.20.52.16"></div>
+      <div><label>Relay Edge Token <span id="tokHint"></span></label><input id="f_token" type="password" placeholder="Leave blank to keep saved token"></div>
+    </div>
+    <div class="btns">
+      <button onclick="saveDevice()">Save device settings</button>
+      <button class="sec" onclick="testConn()">Test connection</button>
+    </div>
+    <div id="devMsg" class="msg"></div>
+    <div class="meta" id="devMeta"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Streams / Channels (<span id="chCount">0</span>)</span>
+      <button class="sm" onclick="openModal(null)">+ Add channel</button>
+    </h2>
+    <div id="chList" class="ch-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Live Logs</span>
+      <div class="btns">
+        <select id="logFilter" style="width:auto;padding:4px 8px;font-size:12px" onchange="reloadLogs()">
+          <option value="">All channels</option>
+        </select>
+        <button class="sec sm" onclick="reloadLogs()">Refresh</button>
+      </div>
+    </h2>
+    <div id="logs" class="logs"></div>
+  </div>
+</div>
+
+<div id="modalBg" class="modal-bg">
+  <div class="modal">
+    <h2 id="modalTitle">Add Channel</h2>
+    <input type="hidden" id="m_orig_id">
+    <div class="row">
+      <div><label>Channel ID (optional slug)</label><input id="m_id" placeholder="auto from stream"></div>
+      <div><label>Label (optional)</label><input id="m_name" placeholder="Camera 1"></div>
+      <div><label>Role</label><select id="m_role" onchange="toggleRoleFields()"><option value="receiver">receiver</option><option value="sender">sender</option></select></div>
+      <div><label>Enabled</label><select id="m_enabled"><option value="true">enabled</option><option value="false">disabled</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Stream Name</label><input id="m_stream" placeholder="cam-1"></div>
+      <div><label>Stream Passphrase <span id="m_pass_hint"></span></label><input id="m_pass" type="password" placeholder="10-79 chars (blank keeps saved)"></div>
+    </div>
+    <div class="row">
+      <div>
+        <label>SRT Profile</label>
+        <select id="m_profile">
+          <option value="ultra_low_latency">ultra_low_latency (120ms)</option>
+          <option value="balanced">balanced (250ms)</option>
+          <option value="high_resilience">high_resilience (600ms)</option>
+          <option value="starlink_emergency">starlink_emergency (1200ms)</option>
+          <option value="custom">custom</option>
+        </select>
+      </div>
+      <div><label>Latency override (ms, 0 = profile default)</label><input id="m_latency" type="number" value="0" min="0" max="20000"></div>
+    </div>
+    <div id="rxFields" class="row">
+      <div><label>Receiver Output Mode</label><select id="m_out_mode" onchange="toggleOutFields()"><option value="udp">udp (push to IP:port)</option><option value="srt">srt (local SRT listener)</option><option value="decklink">decklink</option></select></div>
+      <div id="f_out_udp"><label>UDP Destination (host:port)</label><input id="m_out_udp" placeholder="10.19.69.140:5000"></div>
+      <div id="f_out_srt" style="display:none"><label>Local SRT Listen (host:port)</label><input id="m_out_srt" placeholder="0.0.0.0:7001"></div>
+      <div id="f_out_dl" style="display:none"><label>DeckLink Device</label><input id="m_out_dl" placeholder="DeckLink Mini Monitor 4K"></div>
+    </div>
+    <div id="txFields" class="row" style="display:none">
+      <div><label>Sender Input Mode</label><select id="m_in_mode"><option value="lan">lan (UDP/SRT listen)</option><option value="zcam">zcam</option><option value="sdi">sdi</option></select></div>
+      <div><label>LAN Listen / Z CAM Host</label><input id="m_in_addr" placeholder="udp://0.0.0.0:5000 or 192.168.1.50"></div>
+    </div>
+    <div id="modalMsg" class="msg"></div>
+    <div class="btns" style="margin-top:12px;justify-content:flex-end">
+      <button class="sec" onclick="closeModal()">Cancel</button>
+      <button onclick="saveChannel()">Save channel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let cfg = null, st = null, logSeq = 0;
+
+function esc(s){ return String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function showMsg(el, ok, txt){ el.className = 'msg ' + (ok?'ok':'err'); el.textContent = txt; }
+function hideMsg(el){ el.className = 'msg'; el.textContent = ''; }
+
+async function api(method, path, body){
+  const opt = { method, headers: {} };
+  if (body !== undefined){ opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function loadConfig(){
+  cfg = await api('GET', '/api/config');
+  document.getElementById('f_id').value = cfg.id || '';
+  document.getElementById('f_name').value = cfg.name || '';
+  document.getElementById('f_host').value = (cfg.relay && cfg.relay.host) || '';
+  document.getElementById('f_port').value = (cfg.relay && cfg.relay.srt_port) || 9000;
+  document.getElementById('f_api').value = (cfg.relay && cfg.relay.api) || '';
+  document.getElementById('f_token').value = '';
+  document.getElementById('tokHint').textContent = cfg.has_token ? '(saved)' : '(not set)';
+  updateLogFilterOptions();
+}
+
+function updateLogFilterOptions(){
+  const sel = document.getElementById('logFilter');
+  const cur = sel.value;
+  const ids = (cfg && cfg.channels ? cfg.channels : []).map(c => c.id);
+  sel.innerHTML = '<option value="">All channels</option>' + ids.map(id => '<option value="'+esc(id)+'">'+esc(id)+'</option>').join('');
+  sel.value = cur;
+}
+
+async function pollStatus(){
+  try {
+    st = await api('GET', '/api/status');
+    document.getElementById('title').textContent = (st.name || st.id || 'srt-edge') + ' (' + st.version + ')';
+    const b = document.getElementById('devBadge');
+    b.textContent = st.state;
+    b.className = 'badge b-' + st.state;
+    document.getElementById('hbInfo').textContent = st.relay_api
+      ? (st.relay_heartbeat_ok ? 'Relay heartbeat OK (' + (st.last_heartbeat_at||'') + ')' : 'Relay heartbeat pending/failed')
+      : 'Relay API not set (local-only)';
+    document.getElementById('devMeta').innerHTML =
+      '<span>Config rev: <b>' + (st.config_rev||0) + '</b></span>' +
+      '<span>Uptime: <b>' + (st.uptime_s||0) + 's</b></span>' +
+      '<span>libsrt: <b>' + esc(st.srt_version) + '</b></span>' +
+      (st.last_remote_config_error ? '<span style="color:var(--err)">Remote config error: <b>' + esc(st.last_remote_config_error) + '</b></span>' : '') +
+      (st.last_error ? '<span style="color:var(--err)">Error: <b>' + esc(st.last_error) + '</b></span>' : '');
+    renderChannels();
+  } catch (e) {}
+}
+
+function renderChannels(){
+  const list = document.getElementById('chList');
+  const chs = (st && st.channels) || [];
+  document.getElementById('chCount').textContent = chs.length;
+  if (!chs.length){
+    list.innerHTML = '<div style="color:var(--muted);font-size:13px">No channels configured yet. Click "+ Add channel" to add a stream.</div>';
+    return;
+  }
+  list.innerHTML = chs.map(c => {
+    const s = c.srt || {};
+    return '<div class="ch-item">' +
+      '<div class="ch-head">' +
+        '<div class="ch-title">' +
+          '<span class="badge b-' + esc(c.state) + '">' + esc(c.state) + '</span>' +
+          '<span>' + esc(c.name || c.id) + '</span>' +
+          '<span style="color:var(--muted);font-weight:400;font-size:12px">(' + esc(c.id) + ' · ' + esc(c.role) + ' · stream: <b>' + esc(c.stream) + '</b>)</span>' +
+        '</div>' +
+        '<div class="btns">' +
+          '<button class="sec sm" onclick="openModal('' + esc(c.id) + '')">Edit</button>' +
+          '<button class="sec sm" onclick="reconnectChan('' + esc(c.id) + '')">Reconnect</button>' +
+          '<button class="danger sm" onclick="deleteChan('' + esc(c.id) + '')">Delete</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ch-stats">' +
+        '<span>profile: ' + esc(c.profile) + ' (' + (c.latency_ms||0) + 'ms)</span>' +
+        (c.output_url ? '<span>out: ' + esc(c.output_url) + '</span>' : '') +
+        '<span>bitrate: ' + (s.bitrate_kbps||0).toFixed(1) + ' kbps</span>' +
+        '<span>rtt: ' + (s.rtt_ms||0).toFixed(1) + ' ms</span>' +
+        '<span>loss: ' + (s.loss_pct||0).toFixed(2) + '%</span>' +
+        '<span>starts: ' + (c.worker_starts||0) + '</span>' +
+      '</div>' +
+      (c.last_error ? '<div class="ch-err">' + esc(c.last_error) + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
+async function saveDevice(){
+  const msg = document.getElementById('devMsg');
+  hideMsg(msg);
+  try {
+    const payload = {
+      id: document.getElementById('f_id').value.trim(),
+      name: document.getElementById('f_name').value.trim(),
+      relay: {
+        host: document.getElementById('f_host').value.trim(),
+        srt_port: parseInt(document.getElementById('f_port').value, 10) || 9000,
+        api: document.getElementById('f_api').value.trim(),
+        token: document.getElementById('f_token').value
+      },
+      channels: (cfg && cfg.channels) ? cfg.channels : []
+    };
+    await api('PUT', '/api/config', payload);
+    await loadConfig();
+    await pollStatus();
+    showMsg(msg, true, 'Device settings saved.');
+  } catch (e) { showMsg(msg, false, e.message); }
+}
+
+async function testConn(){
+  const msg = document.getElementById('devMsg');
+  hideMsg(msg);
+  try {
+    const res = await api('POST', '/api/test', {
+      relay: {
+        host: document.getElementById('f_host').value.trim(),
+        srt_port: parseInt(document.getElementById('f_port').value, 10) || 9000,
+        api: document.getElementById('f_api').value.trim(),
+        token: document.getElementById('f_token').value
+      }
+    });
+    const txt = (res.checks||[]).map(c => (c.ok ? 'OK ' : 'FAIL ') + c.name + ': ' + c.detail).join(' | ');
+    showMsg(msg, res.ok, txt);
+  } catch (e) { showMsg(msg, false, e.message); }
+}
+
+function toggleRoleFields(){
+  const rx = document.getElementById('m_role').value === 'receiver';
+  document.getElementById('rxFields').style.display = rx ? '' : 'none';
+  document.getElementById('txFields').style.display = rx ? 'none' : '';
+}
+function toggleOutFields(){
+  const m = document.getElementById('m_out_mode').value;
+  document.getElementById('f_out_udp').style.display = m==='udp' ? '' : 'none';
+  document.getElementById('f_out_srt').style.display = m==='srt' ? '' : 'none';
+  document.getElementById('f_out_dl').style.display = m==='decklink' ? '' : 'none';
+}
+
+function openModal(chId){
+  hideMsg(document.getElementById('modalMsg'));
+  const ch = chId && cfg && cfg.channels ? cfg.channels.find(x => x.id === chId) : null;
+  document.getElementById('modalTitle').textContent = ch ? ('Edit Channel: ' + ch.id) : 'Add Channel';
+  document.getElementById('m_orig_id').value = ch ? ch.id : '';
+  document.getElementById('m_id').value = ch ? ch.id : '';
+  document.getElementById('m_id').disabled = !!ch;
+  document.getElementById('m_name').value = (ch && ch.name) || '';
+  document.getElementById('m_role').value = (ch && ch.role) || 'receiver';
+  document.getElementById('m_enabled').value = (!ch || ch.enabled !== false) ? 'true' : 'false';
+  document.getElementById('m_stream').value = (ch && ch.stream) || '';
+  document.getElementById('m_pass').value = '';
+  document.getElementById('m_pass_hint').textContent = (ch && ch.has_passphrase) ? '(saved)' : '';
+  document.getElementById('m_profile').value = (ch && ch.profile) || 'ultra_low_latency';
+  document.getElementById('m_latency').value = (ch && ch.latency_ms) || 0;
+  document.getElementById('m_out_mode').value = (ch && ch.output && ch.output.mode) || 'udp';
+  document.getElementById('m_out_udp').value = (ch && ch.output && ch.output.udp) || '';
+  document.getElementById('m_out_srt').value = (ch && ch.output && ch.output.srt_listen) || '0.0.0.0:7001';
+  document.getElementById('m_out_dl').value = (ch && ch.output && ch.output.decklink) || '';
+  document.getElementById('m_in_mode').value = (ch && ch.input && ch.input.mode) || 'lan';
+  document.getElementById('m_in_addr').value = (ch && ch.input && (ch.input.lan.listen || ch.input.zcam.host)) || '';
+  toggleRoleFields();
+  toggleOutFields();
+  document.getElementById('modalBg').classList.add('open');
+}
+function closeModal(){ document.getElementById('modalBg').classList.remove('open'); }
+
+async function saveChannel(){
+  const msg = document.getElementById('modalMsg');
+  hideMsg(msg);
+  const orig = document.getElementById('m_orig_id').value;
+  const role = document.getElementById('m_role').value;
+  const body = {
+    id: document.getElementById('m_id').value.trim(),
+    name: document.getElementById('m_name').value.trim(),
+    enabled: document.getElementById('m_enabled').value === 'true',
+    role,
+    stream: document.getElementById('m_stream').value.trim(),
+    passphrase: document.getElementById('m_pass').value,
+    profile: document.getElementById('m_profile').value,
+    latency_ms: parseInt(document.getElementById('m_latency').value, 10) || 0,
+    output: {
+      mode: document.getElementById('m_out_mode').value,
+      udp: document.getElementById('m_out_udp').value.trim(),
+      srt_listen: document.getElementById('m_out_srt').value.trim(),
+      decklink: document.getElementById('m_out_dl').value.trim()
+    },
+    input: {
+      mode: document.getElementById('m_in_mode').value,
+      lan: { listen: document.getElementById('m_in_mode').value === 'lan' ? document.getElementById('m_in_addr').value.trim() : '' },
+      zcam: { host: document.getElementById('m_in_mode').value === 'zcam' ? document.getElementById('m_in_addr').value.trim() : '' }
+    }
+  };
+  try {
+    if (orig) await api('PUT', '/api/channels/' + encodeURIComponent(orig), body);
+    else await api('POST', '/api/channels', body);
+    closeModal();
+    await loadConfig();
+    await pollStatus();
+  } catch (e) { showMsg(msg, false, e.message); }
+}
+
+async function deleteChan(id){
+  if (!confirm('Delete channel ' + id + '?')) return;
+  try {
+    await api('DELETE', '/api/channels/' + encodeURIComponent(id));
+    await loadConfig();
+    await pollStatus();
+  } catch (e) { alert(e.message); }
+}
+async function reconnectChan(id){
+  try { await api('POST', '/api/channels/' + encodeURIComponent(id) + '/reconnect'); await pollStatus(); } catch (e) { alert(e.message); }
+}
+async function reconnectAll(){
+  try { await api('POST', '/api/reconnect'); await pollStatus(); } catch (e) { alert(e.message); }
+}
+
+async function reloadLogs(){
+  logSeq = 0;
+  document.getElementById('logs').innerHTML = '';
+  await pollLogs();
+}
+
+async function pollLogs(){
+  try {
+    const ch = document.getElementById('logFilter').value;
+    let url = '/api/logs?limit=200';
+    if (logSeq > 0) url += '&since_seq=' + logSeq;
+    if (ch) url += '&channel=' + encodeURIComponent(ch);
+    const data = await api('GET', url);
+    if (data.latest_seq > logSeq) logSeq = data.latest_seq;
+    const box = document.getElementById('logs');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    for (const e of (data.entries || [])){
+      const div = document.createElement('div');
+      div.className = 'log-line log-' + (e.level || 'info');
+      div.innerHTML = '<span class="log-ts">' + esc((e.ts||'').replace('T',' ').replace('Z','')) + '</span>' +
+        (e.channel ? '<span class="log-ch">[' + esc(e.channel) + ']</span>' : '') +
+        esc(e.msg);
+      box.appendChild(div);
+    }
+    while (box.children.length > 500) box.removeChild(box.firstChild);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+
+(async () => {
+  await loadConfig();
+  await pollStatus();
+  await pollLogs();
+  setInterval(pollStatus, 1500);
+  setInterval(pollLogs, 2000);
+})();
+</script>
+</body>
+</html>

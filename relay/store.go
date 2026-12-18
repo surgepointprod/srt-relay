@@ -17,8 +17,9 @@ type Store struct {
 }
 
 type storeState struct {
-	Streams []StreamDef                   `json:"streams"`
-	Edges   map[string]control.EdgeConfig `json:"edge_configs"`
+	Streams       []StreamDef                     `json:"streams"`
+	Edges         map[string]control.EdgeConfig   `json:"edge_configs"`
+	RemoteConfigs map[string]control.RemoteConfig `json:"edge_remote_configs,omitempty"`
 }
 
 // OpenStore loads (or initialises) dir/state.json.
@@ -26,7 +27,13 @@ func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, "state.json"), st: storeState{Edges: map[string]control.EdgeConfig{}}}
+	s := &Store{
+		path: filepath.Join(dir, "state.json"),
+		st: storeState{
+			Edges:         map[string]control.EdgeConfig{},
+			RemoteConfigs: map[string]control.RemoteConfig{},
+		},
+	}
 	b, err := os.ReadFile(s.path)
 	if err == nil {
 		if err := json.Unmarshal(b, &s.st); err != nil {
@@ -34,6 +41,9 @@ func OpenStore(dir string) (*Store, error) {
 		}
 		if s.st.Edges == nil {
 			s.st.Edges = map[string]control.EdgeConfig{}
+		}
+		if s.st.RemoteConfigs == nil {
+			s.st.RemoteConfigs = map[string]control.RemoteConfig{}
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
@@ -68,7 +78,7 @@ func (s *Store) SaveStreams(d []StreamDef) error {
 	return s.saveLocked()
 }
 
-// EdgeConfig returns the desired config for an edge.
+// EdgeConfig returns the legacy desired config for an edge.
 func (s *Store) EdgeConfig(id string) (control.EdgeConfig, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -76,10 +86,29 @@ func (s *Store) EdgeConfig(id string) (control.EdgeConfig, bool) {
 	return c, ok
 }
 
-// SaveEdgeConfig stores the desired config for an edge.
+// SaveEdgeConfig stores the legacy desired config for an edge.
 func (s *Store) SaveEdgeConfig(id string, c control.EdgeConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.st.Edges[id] = c
+	return s.saveLocked()
+}
+
+// EdgeRemoteConfig returns the desired full remote config for an edge.
+func (s *Store) EdgeRemoteConfig(id string) (control.RemoteConfig, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.st.RemoteConfigs[id]
+	return c, ok
+}
+
+// SaveEdgeRemoteConfig stores the desired full remote config for an edge.
+func (s *Store) SaveEdgeRemoteConfig(id string, c control.RemoteConfig) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.st.RemoteConfigs == nil {
+		s.st.RemoteConfigs = map[string]control.RemoteConfig{}
+	}
+	s.st.RemoteConfigs[id] = c
 	return s.saveLocked()
 }

@@ -22,6 +22,10 @@ const maxPayload = 1500
 // HistoryLen is how many 1 s samples each connection keeps (5 minutes).
 const HistoryLen = 300
 
+// FixedPortMin and FixedPortMax bound publish_port/play_port in CreateStream (the shared SRT port itself is excluded).
+const FixedPortMin = 1024
+const FixedPortMax = 65535
+
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
 
 // StreamDef is the persisted definition of a stream.
@@ -492,7 +496,7 @@ func (h *Hub) CreateStream(d StreamDef) (StreamDef, error) {
 		if p == 0 {
 			continue
 		}
-		if p == h.cfg.SRTPort || p < 1024 || p > 65535 {
+		if p == h.cfg.SRTPort || p < FixedPortMin || p > FixedPortMax {
 			h.mu.Unlock()
 			return d, fmt.Errorf("port %d not allowed", p)
 		}
