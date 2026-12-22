@@ -312,6 +312,26 @@ func (s *Supervisor) reconcile() {
 		}
 		s.startChannelWorkerLocked(dc.ch, dc.rc, dc.links, dc.sig)
 	}
+	s.syncGradesLocked(cfg)
+}
+
+// syncGradesLocked pushes each channel's grading config to its running receiver stage.
+// Grading changes never restart the SRT worker; only the grading subprocess is affected.
+func (s *Supervisor) syncGradesLocked(cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	for _, ch := range cfg.EffectiveChannels() {
+		w := s.workers[ch.ID]
+		if w == nil || w.agent == nil {
+			continue
+		}
+		c := colorOf(ch)
+		if ch.Role == "sender" {
+			c.Enabled = false
+		}
+		w.agent.setColor(c)
+	}
 }
 
 func (s *Supervisor) reconcileHeartbeat(cfg *Config, hasCfg bool) {
@@ -368,6 +388,9 @@ func (s *Supervisor) startChannelWorkerLocked(ch ChannelConfig, rc *Config, link
 		httpc:     s.httpc,
 	}
 	a.applied = normalizeBroadcastFEC(rc.Tunable(0))
+	a.lutDir = s.lutDir()
+	pc := colorOf(ch)
+	a.pendingColor = &pc
 	a.tr = NewTransport(rc, links, LinkParams{
 		LatencyMs:  rc.SRT.LatencyMs,
 		FEC:        rc.SRT.FEC,
@@ -757,6 +780,22 @@ func (s *Supervisor) applyRemoteConfig(rc *control.RemoteConfig) {
 		}
 		if merged.Channels[i].Enabled == nil {
 			merged.Channels[i].Enabled = boolPtr(true)
+		}
+	}
+
+	// The relay dashboard does not manage grading: keep local color settings for channels it omits.
+	{
+		curByID := map[string]*ColorConfig{}
+		for _, ch := range curChs {
+			if ch.Color != nil {
+				c := *ch.Color
+				curByID[ch.ID] = &c
+			}
+		}
+		for i := range merged.Channels {
+			if merged.Channels[i].Color == nil {
+				merged.Channels[i].Color = curByID[merged.Channels[i].ID]
+			}
 		}
 	}
 

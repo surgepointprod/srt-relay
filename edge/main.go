@@ -42,6 +42,27 @@ type Agent struct {
 	applied   control.EdgeConfig
 	zs        *control.ZCamStatus
 	httpc     *http.Client
+
+	lutDir string
+	grade  *gradeStage
+
+	colorMu      sync.Mutex
+	pendingColor *ColorConfig
+}
+
+// setColor applies a grading configuration to this channel's receiver stage.
+// If the stage is not created yet, it is applied when the receiver starts.
+func (a *Agent) setColor(c ColorConfig) {
+	a.colorMu.Lock()
+	g := a.grade
+	if g == nil {
+		cp := c
+		a.pendingColor = &cp
+	}
+	a.colorMu.Unlock()
+	if g != nil {
+		g.SetConfig(c)
+	}
 }
 
 func envOr(key, def string) string {
@@ -215,6 +236,14 @@ func (a *Agent) runReceiver(ctx context.Context) error {
 		return fmt.Errorf("output %s: %w", a.cfg.Output.Mode, err)
 	}
 	a.out = out
+	stage := newGradeStage(ctx, a.channelID, a.cfg.FFmpeg, a.lutDir, out, a.logs)
+	a.colorMu.Lock()
+	a.grade = stage
+	pc := a.pendingColor
+	a.colorMu.Unlock()
+	if pc != nil {
+		stage.SetConfig(*pc)
+	}
 	go func() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
@@ -235,7 +264,7 @@ func (a *Agent) runReceiver(ctx context.Context) error {
 				s.Close()
 				return
 			}
-			out.Write(buf[:n])
+			stage.Write(buf[:n])
 		}
 	})
 	return nil

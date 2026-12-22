@@ -137,6 +137,32 @@ type ChannelConfig struct {
 	Output        OutputConfig `json:"output,omitempty"`
 	ABR           ABRConfig    `json:"abr,omitempty"`
 	WAN           *WANConfig   `json:"wan,omitempty"`
+	Color         *ColorConfig `json:"color,omitempty"` // receiver only: optional decode/grade/re-encode stage (nil or enabled=false = passthrough)
+}
+
+// ColorConfig is the per-channel live color grading configuration (receiver channels).
+// Values are stored normalized (defaults filled in) by the edge.
+type ColorConfig struct {
+	Enabled     bool    `json:"enabled"`
+	Bypass      bool    `json:"bypass"`
+	LUT         string  `json:"lut,omitempty"`     // .cube file name in the luts/ directory
+	Encoder     string  `json:"encoder,omitempty"` // auto | vaapi | nvenc | videotoolbox | x264
+	BitrateKbps int     `json:"bitrate_kbps,omitempty"`
+	Brightness  float64 `json:"brightness"`  // exposure, -1..1
+	Contrast    float64 `json:"contrast"`    // 0..3
+	Saturation  float64 `json:"saturation"`  // 0..3
+	Gamma       float64 `json:"gamma"`       // 0.1..10
+	Temperature float64 `json:"temperature"` // -1 (cool) .. 1 (warm)
+	Tint        float64 `json:"tint"`        // -1 (green) .. 1 (magenta)
+	LiftR       float64 `json:"lift_r"`
+	LiftG       float64 `json:"lift_g"`
+	LiftB       float64 `json:"lift_b"`
+	GammaR      float64 `json:"gamma_r"`
+	GammaG      float64 `json:"gamma_g"`
+	GammaB      float64 `json:"gamma_b"`
+	GainR       float64 `json:"gain_r"`
+	GainG       float64 `json:"gain_g"`
+	GainB       float64 `json:"gain_b"`
 }
 
 // IsEnabled reports whether the channel is enabled (default true when nil).

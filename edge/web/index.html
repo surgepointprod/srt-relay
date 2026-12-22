@@ -363,7 +363,82 @@
   </div>
 </div>
 
+
+<!-- Color Grade Modal -->
+<div id="cg-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cg-title">
+  <div class="modal modal-wide">
+    <div class="modal-h">
+      <div class="cg-title-wrap">
+        <span id="cg-title" class="modal-t">Color Grade</span>
+        <span id="cg-channel" class="ch-id"></span>
+        <span id="cg-state" class="pill">Off</span>
+      </div>
+      <button id="cg-close" type="button" class="btn icon ghost" aria-label="Close">
+        <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-b cg-body">
+      <div class="cg-left">
+        <div class="cg-preview" id="cg-preview-box">
+          <img id="cg-preview" alt="Graded preview">
+          <span id="cg-preview-empty" class="cg-preview-empty mono">No preview</span>
+        </div>
+        <div class="cg-readout mono" id="cg-readout"></div>
+        <div class="cg-row">
+          <label class="switch" title="Enable grading"><input type="checkbox" id="cg-enabled"><span class="switch-track"></span></label>
+          <span class="cg-lbl">Enable Grading</span>
+        </div>
+        <div class="cg-row">
+          <label class="switch" title="A/B bypass: show the ungraded picture while grading stays enabled"><input type="checkbox" id="cg-bypass"><span class="switch-track"></span></label>
+          <span class="cg-lbl">Bypass (A/B)</span>
+          <button type="button" class="btn sm" id="cg-reset" style="margin-left:auto">Reset</button>
+        </div>
+        <div class="f">
+          <label class="fl" for="cg-lut"><span>3D LUT (.cube)</span></label>
+          <div class="cg-inline">
+            <select id="cg-lut" class="in"></select>
+            <label class="btn sm" for="cg-lut-file" title="Upload .cube LUT">Upload .cube</label>
+            <input type="file" id="cg-lut-file" accept=".cube" class="hidden">
+            <button type="button" class="btn sm danger" id="cg-lut-delete" title="Delete selected LUT">Delete</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="f">
+            <label class="fl" for="cg-encoder"><span>Encoder</span></label>
+            <select id="cg-encoder" class="in">
+              <option value="auto">Auto</option>
+              <option value="vaapi">VA-API</option>
+              <option value="nvenc">NVENC</option>
+              <option value="videotoolbox">VideoToolbox</option>
+              <option value="x264">x264</option>
+            </select>
+          </div>
+          <div class="f">
+            <label class="fl" for="cg-bitrate"><span>Bitrate (kbps)</span></label>
+            <input id="cg-bitrate" type="number" min="1000" max="50000" step="500" class="in mono">
+          </div>
+        </div>
+      </div>
+      <div class="cg-right">
+        <div class="cg-sliders" id="cg-sliders"></div>
+        <div class="subsec">
+          <div class="subsec-t"><span>RGB Lift / Gamma / Gain</span></div>
+          <table class="cg-rgb" id="cg-rgb"></table>
+        </div>
+      </div>
+      <div id="cg-err" class="alert hidden cg-err" role="alert">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        <span id="cg-err-text"></span>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button id="cg-done" type="button" class="btn primary">Done</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/js/app.js"></script>
+<script type="module" src="/js/color.js"></script>
 </body>
 </html>

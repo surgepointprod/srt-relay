@@ -97,21 +97,22 @@ type SRTLive struct {
 
 // ChannelStatus is the per-channel live status in GET /api/status.
 type ChannelStatus struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name,omitempty"`
-	Enabled       bool    `json:"enabled"`
-	Role          string  `json:"role"`
-	Stream        string  `json:"stream"`
-	Profile       string  `json:"profile"`
-	LatencyMs     int     `json:"latency_ms"`
-	State         string  `json:"state"` // disabled | connecting | connected | error
-	LastError     string  `json:"last_error"`
-	InputMode     string  `json:"input_mode,omitempty"`
-	OutputMode    string  `json:"output_mode,omitempty"`
-	OutputURL     string  `json:"output_url"`
-	WorkerRunning bool    `json:"worker_running"`
-	WorkerStarts  int     `json:"worker_starts"`
-	SRT           SRTLive `json:"srt"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name,omitempty"`
+	Enabled       bool         `json:"enabled"`
+	Role          string       `json:"role"`
+	Stream        string       `json:"stream"`
+	Profile       string       `json:"profile"`
+	LatencyMs     int          `json:"latency_ms"`
+	State         string       `json:"state"` // disabled | connecting | connected | error
+	LastError     string       `json:"last_error"`
+	InputMode     string       `json:"input_mode,omitempty"`
+	OutputMode    string       `json:"output_mode,omitempty"`
+	OutputURL     string       `json:"output_url"`
+	WorkerRunning bool         `json:"worker_running"`
+	WorkerStarts  int          `json:"worker_starts"`
+	SRT           SRTLive      `json:"srt"`
+	Color         *ColorStatus `json:"color,omitempty"`
 }
 
 // StatusView is GET /api/status.
@@ -139,6 +140,7 @@ type StatusView struct {
 	Version               string          `json:"version"`
 	SRTVersion            string          `json:"srt_version"`
 	Channels              []ChannelStatus `json:"channels"`
+	Color                 ColorCaps       `json:"color"`
 }
 
 func localIP() string {
@@ -305,8 +307,22 @@ func (s *Supervisor) status() StatusView {
 			cs.State = "connecting"
 			connectingN++
 		}
+		if rc.Role == "receiver" {
+			cc := colorOf(ch)
+			cst := ColorStatus{Encoder: cc.Encoder, BitrateKbps: cc.BitrateKbps, Enabled: cc.Enabled, Bypass: cc.Bypass, LUT: cc.LUT}
+			if w := s.workers[ch.ID]; w != nil && w.agent != nil {
+				w.agent.colorMu.Lock()
+				g := w.agent.grade
+				w.agent.colorMu.Unlock()
+				if g != nil {
+					cst = g.ColorStatus()
+				}
+			}
+			cs.Color = &cst
+		}
 		st.Channels = append(st.Channels, cs)
 	}
+	st.Color = colorCaps(c.FFmpeg)
 
 	// Populate legacy top-level fields from primary channel when present.
 	if len(st.Channels) > 0 {
@@ -536,6 +552,7 @@ func (s *Supervisor) candidate(body []byte) (*Config, error) {
 		}
 	}
 
+	preserveChannelColors(cur, merged, body)
 	if strings.TrimSpace(merged.Relay.Token) == "" {
 		merged.Relay.Token = cur.Relay.Token
 	}
@@ -641,6 +658,11 @@ func validateDeviceAndChannels(c *Config, allowEmptyChannels bool) error {
 }
 
 func validateChannel(deviceCfg *Config, ch ChannelConfig) error {
+	if ch.Color != nil {
+		if err := validateColor(colorOf(ch), ""); err != nil {
+			return fmt.Errorf("color: %w", err)
+		}
+	}
 	if ch.ID != "" && !idRe.MatchString(ch.ID) {
 		return fmt.Errorf("channel id %q is invalid", ch.ID)
 	}
@@ -880,6 +902,13 @@ func (ws *webServer) routes() http.Handler {
 	m.HandleFunc("POST /api/test", ws.postTest)
 	m.HandleFunc("POST /api/reconnect", ws.postReconnect)
 	m.HandleFunc("GET /api/logs", ws.getLogs)
+	m.HandleFunc("GET /api/luts", ws.listLUTsHandler)
+	m.HandleFunc("POST /api/luts", ws.uploadLUT)
+	m.HandleFunc("DELETE /api/luts/{name}", ws.deleteLUT)
+	m.HandleFunc("GET /api/color/caps", ws.colorCapsHandler)
+	m.HandleFunc("GET /api/channels/{id}/color", ws.channelColor)
+	m.HandleFunc("PUT /api/channels/{id}/color", ws.channelColor)
+	m.HandleFunc("GET /api/channels/{id}/preview.jpg", ws.channelPreview)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "unknown endpoint")
 	})
@@ -1022,6 +1051,9 @@ func (ws *webServer) updateChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	if updated.Enabled == nil {
 		updated.Enabled = existing.Enabled
+	}
+	if !jsonHasKey(body, "color") {
+		updated.Color = existing.Color
 	}
 	chs[idx] = updated
 

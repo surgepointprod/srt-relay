@@ -16,7 +16,9 @@ type uiCall struct {
 
 var (
 	// edge-web-ui style: api("/api/channels/" + encodeURIComponent(id), { method: "PUT", ... })
-	reOptsAPI    = regexp.MustCompile(`\bapi\(\s*["'\x60](/api/[^"'\x60?]*)`)
+	reOptsAPI = regexp.MustCompile(`\b(?:api|japi)\(\s*["'\x60](/api/[^"'\x60?]*)`)
+	// direct fetch("/api/...", { method: "POST" }) calls (uploads, deletes, preview images)
+	reFetchAPI   = regexp.MustCompile(`\bfetch\(\s*["\x60](/api/[^"\x60?]*)`)
 	reOptsMethod = regexp.MustCompile(`method:\s*["']([A-Z]+)["']`)
 	// built-in style: api('PUT', '/api/channels/' + encodeURIComponent(orig), body)
 	reArgsAPI = regexp.MustCompile(`\bapi\(\s*["']([A-Z]+)["']\s*,\s*["'\x60](/api/[^"'\x60?]*)`)
@@ -51,6 +53,29 @@ func scanUICalls(src, name string) []uiCall {
 	return out
 }
 
+func scanFetchCalls(src, name string) []uiCall {
+	var out []uiCall
+	for _, m := range reFetchAPI.FindAllStringSubmatchIndex(src, -1) {
+		path := src[m[2]:m[3]]
+		rest := src[m[3]+1:]
+		if sm := regexp.MustCompile(`^\s*\+\s*[A-Za-z0-9_.()]+\s*\+\s*["'](/[^"']*)["']`).FindStringSubmatch(rest); sm != nil && strings.HasSuffix(path, "/") {
+			path += "{id}" + sm[1]
+		} else if strings.HasSuffix(path, "/") {
+			path += "{name}"
+		}
+		method := "GET"
+		tail := src[m[1]:min(len(src), m[1]+200)]
+		if end := strings.Index(tail, ");"); end >= 0 {
+			tail = tail[:end]
+		}
+		if mm := reOptsMethod.FindStringSubmatch(tail); mm != nil {
+			method = mm[1]
+		}
+		out = append(out, uiCall{method, path, name})
+	}
+	return out
+}
+
 // TestWebUICallsMatchRoutes checks that every /api request made by the srt-edge
 // web UI (the built-in files under edge/web) is served by a registered route,
 // i.e. never falls through to the "unknown endpoint" 404 handler.
@@ -68,6 +93,7 @@ func TestWebUICallsMatchRoutes(t *testing.T) {
 			return err
 		}
 		calls = append(calls, scanUICalls(string(b), p)...)
+		calls = append(calls, scanFetchCalls(string(b), p)...)
 		return nil
 	})
 	if err != nil {
@@ -91,6 +117,7 @@ func TestWebUICallsMatchRoutes(t *testing.T) {
 			path += "no-such-channel" // "/api/channels/" + id
 		}
 		path = strings.ReplaceAll(path, "{id}", "no-such-channel")
+		path = strings.ReplaceAll(path, "{name}", "no-such.cube")
 		key := c.method + " " + path
 		if seen[key] {
 			continue
